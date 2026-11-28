@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+:root {
+  --background: #07090c;
+  --foreground: #e4e4e7;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), var(--font-tamil), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+.vg-stage {
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 45%, rgba(242, 183, 5, 0.08), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 50% 110%, rgba(34, 211, 238, 0.06), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+    #07090c;
+}
+
+.vg-range {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.vg-range::-webkit-slider-runnable-track {
+  height: 20px;
+  background: transparent;
+}
+.vg-range::-moz-range-track {
+  height: 20px;
+  background: transparent;
+}
+.vg-range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: 2px;
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: #0b0d10;
+  border: 3px solid var(--thumb, #22c55e);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.4), 0 0 12px var(--thumb, #22c55e);
+}
+.vg-range::-moz-range-thumb {
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #0b0d10;
+  border: 3px solid var(--thumb, #22c55e);
+  box-shadow: 0 0 12px var(--thumb, #22c55e);
+}
+.vg-range:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
+
+@keyframes vg-bar {
+  0%, 100% { height: 25%; }
+  50% { height: 100%; }
+}
+.vg-bar {
+  height: 25%;
+  animation: vg-bar 0.7s ease-in-out infinite;
+}
