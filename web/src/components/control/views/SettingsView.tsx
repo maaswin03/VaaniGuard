@@ -1,21 +1,47 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LIMIT_KEYS, SENSORS, type LimitKey, type SensorId, type Thresholds } from "@/lib/sensors";
+import {
+  LIMIT_KEYS,
+  SENSORS,
+  type LimitKey,
+  type SensorId,
+  type Thresholds,
+} from "@/lib/sensors";
 import { ROLE_TITLES } from "@/lib/control/model";
+import { intervalLabel, intervalOptions } from "@/lib/checkin";
 import { useControl } from "@/lib/control/store";
 import Select from "@/components/ui/Select";
-import { Button, Card, cx, Field, inputCls, Modal, PageHeader, table } from "../ui";
+import { Button, Card, cx, Field, inputCls, PageHeader, table } from "../ui";
 
-const INTERVALS = [60, 120, 300, 600];
-const LIMIT_LABEL: Record<LimitKey, string> = { lowDanger: "Critical ≤", lowWarn: "Warning ≤", highWarn: "Warning ≥", highDanger: "Critical ≥" };
+const LIMIT_LABEL: Record<LimitKey, string> = {
+  lowDanger: "Critical ≤",
+  lowWarn: "Warning ≤",
+  highWarn: "Warning ≥",
+  highDanger: "Critical ≥",
+};
 
 type Draft = Record<SensorId, Partial<Record<LimitKey, string>>>;
 
-function toDraft(defs: { id: SensorId; lowWarn?: number; lowDanger?: number; highWarn?: number; highDanger?: number }[]): Draft {
+function toDraft(
+  defs: {
+    id: SensorId;
+    lowWarn?: number;
+    lowDanger?: number;
+    highWarn?: number;
+    highDanger?: number;
+  }[],
+): Draft {
   return Object.fromEntries(
-    defs.map((d) => [d.id, Object.fromEntries(LIMIT_KEYS.filter((k) => d[k] !== undefined).map((k) => [k, String(d[k])]))]),
+    defs.map((d) => [
+      d.id,
+      Object.fromEntries(
+        LIMIT_KEYS.filter((k) => d[k] !== undefined).map((k) => [
+          k,
+          String(d[k]),
+        ]),
+      ),
+    ]),
   ) as Draft;
 }
 
@@ -27,7 +53,8 @@ function fromDraft(draft: Draft): Thresholds | string {
       if (s[k] === undefined) continue;
       const raw = draft[s.id]?.[k]?.trim() ?? "";
       const v = Number(raw);
-      if (raw === "" || !Number.isFinite(v)) return `${s.label}: enter a number for ${LIMIT_LABEL[k].replace(/ [≤≥]/, "").toLowerCase()}.`;
+      if (raw === "" || !Number.isFinite(v))
+        return `${s.label}: enter a number for ${LIMIT_LABEL[k].replace(/ [≤≥]/, "").toLowerCase()}.`;
       if (v !== s[k]) (out[s.id] ??= {})[k] = v;
     }
   }
@@ -35,15 +62,16 @@ function fromDraft(draft: Draft): Thresholds | string {
 }
 
 export default function SettingsView() {
-  const { state, sensors, updateSettings, runSosDemo, resetDemo } = useControl();
-  const router = useRouter();
+  const { state, sensors, updateSettings } = useControl();
   const [form, setForm] = useState(state.settings);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
   const [limits, setLimits] = useState<Draft>(() => toDraft(sensors));
-  const [limitsMsg, setLimitsMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [limitsMsg, setLimitsMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [intervalMsg, setIntervalMsg] = useState("");
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     setSaved("");
@@ -54,43 +82,89 @@ export default function SettingsView() {
     const t = fromDraft(next);
     if (typeof t === "string") return setLimitsMsg({ ok: false, text: t });
     const r = await updateSettings({ thresholds: t });
-    setLimitsMsg(r.ok ? { ok: true, text: "Saved. Helmets and Site Control use these limits now." } : { ok: false, text: r.error });
+    setLimitsMsg(
+      r.ok
+        ? {
+            ok: true,
+            text: "Saved. Helmets and Site Control use these limits now.",
+          }
+        : { ok: false, text: r.error },
+    );
   }
 
   return (
     <>
-      <PageHeader title="Settings" description="Site profile, how you appear on acknowledgements, safety thresholds and demo data." />
+      <PageHeader
+        title="Settings"
+        description="Site profile, how you appear on acknowledgements, the check-in interval and safety thresholds."
+      />
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="space-y-5">
           <Card title="Site">
             <div className="space-y-4">
               <Field label="Site name">
-                <input className={inputCls} value={form.siteName} onChange={(e) => set("siteName", e.target.value)} />
+                <input
+                  className={inputCls}
+                  value={form.siteName}
+                  onChange={(e) => set("siteName", e.target.value)}
+                />
               </Field>
               <Field label="Shift">
-                <input className={inputCls} value={form.shift} onChange={(e) => set("shift", e.target.value)} />
+                <input
+                  className={inputCls}
+                  value={form.shift}
+                  onChange={(e) => set("shift", e.target.value)}
+                />
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Your name">
-                  <input className={inputCls} value={form.supervisor} onChange={(e) => set("supervisor", e.target.value)} />
+                  <input
+                    className={inputCls}
+                    value={form.supervisor}
+                    onChange={(e) => set("supervisor", e.target.value)}
+                  />
                 </Field>
-                <Field label="Role title" hint="Shown on acknowledgements and the SOS record.">
+                <Field
+                  label="Role title"
+                  hint="Shown on acknowledgements and the SOS record."
+                >
                   <Select
                     aria-label="Role title"
                     value={form.roleTitle}
                     onChange={(v) => set("roleTitle", v)}
-                    options={[...new Set([...ROLE_TITLES, form.roleTitle])].map((r) => ({ value: r, label: r }))}
+                    options={[...new Set([...ROLE_TITLES, form.roleTitle])].map(
+                      (r) => ({ value: r, label: r }),
+                    )}
                   />
                 </Field>
               </div>
-              <Field label="Check-in interval" hint="How often helmets on this site ask the worker if they are okay. Linked helmets switch at once.">
+              {/* Saved at once and shared with the helmets, so a change on either side shows on both. */}
+              <Field
+                label="Check-in interval"
+                hint={
+                  intervalMsg ||
+                  "How often helmets ask the worker if they are okay. Saved at once; helmets switch immediately, and a change made on a helmet shows here."
+                }
+              >
                 <Select
                   aria-label="Check-in interval"
-                  value={String(form.checkinIntervalSec)}
-                  onChange={(v) => set("checkinIntervalSec", Number(v))}
-                  options={[...new Set([...INTERVALS, form.checkinIntervalSec])]
-                    .sort((a, b) => a - b)
-                    .map((s) => ({ value: String(s), label: s % 60 === 0 ? `Every ${s / 60} min` : `Every ${s} s` }))}
+                  value={String(state.settings.checkinIntervalSec)}
+                  onChange={(v) => {
+                    void updateSettings({ checkinIntervalSec: Number(v) }).then(
+                      (r) =>
+                        setIntervalMsg(
+                          r.ok
+                            ? `Saved: every ${intervalLabel(Number(v))}. Helmets have switched.`
+                            : r.error,
+                        ),
+                    );
+                  }}
+                  options={intervalOptions(
+                    state.settings.checkinIntervalSec,
+                  ).map((s) => ({
+                    value: String(s),
+                    label: `Every ${intervalLabel(s)}`,
+                  }))}
                 />
               </Field>
               {error && <p className="text-sm text-red-400">{error}</p>}
@@ -98,9 +172,13 @@ export default function SettingsView() {
                 <Button
                   variant="primary"
                   onClick={() => {
-                    const { thresholds: _keep, ...rest } = form;
-                    void _keep;
-                    void updateSettings(rest).then((r) => {
+                    // Only the fields edited here: thresholds and the check-in interval save on their own.
+                    void updateSettings({
+                      siteName: form.siteName,
+                      shift: form.shift,
+                      supervisor: form.supervisor,
+                      roleTitle: form.roleTitle,
+                    }).then((r) => {
                       setError(r.ok ? "" : r.error);
                       setSaved(r.ok ? "Saved." : "");
                     });
@@ -108,35 +186,23 @@ export default function SettingsView() {
                 >
                   Save changes
                 </Button>
-                {saved && <span className="text-sm text-zinc-500">{saved}</span>}
+                {saved && (
+                  <span className="text-sm text-zinc-500">{saved}</span>
+                )}
               </div>
-            </div>
-          </Card>
-
-          <Card title="Demo data">
-            <p className="mb-3 text-sm text-zinc-400">
-              The site runs on sample workers, helmets and locations stored in the Supabase database. Resetting deletes every change and
-              all reports, alerts and conversations, for everyone using this site.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                onClick={() => {
-                  const id = runSosDemo();
-                  if (id) router.push(`/supervisor/workers/${id}`);
-                }}
-              >
-                Run SOS scenario
-              </Button>
-              <Button variant="ghost" onClick={() => setConfirmReset(true)}>
-                Reset demo data
-              </Button>
             </div>
           </Card>
         </div>
 
         <Card
           title="Safety thresholds"
-          actions={customised ? <span className="text-xs text-amber-400">Changed from the demo values</span> : undefined}
+          actions={
+            customised ? (
+              <span className="text-xs text-amber-400">
+                Changed from the demo values
+              </span>
+            ) : undefined
+          }
           flush
         >
           <div className={table.wrap}>
@@ -155,7 +221,10 @@ export default function SettingsView() {
                 {SENSORS.map((s) => (
                   <tr key={s.id}>
                     <td className={table.td}>
-                      <span className="font-medium text-zinc-100">{s.label}</span> <span className="text-xs text-zinc-500">{s.unit}</span>
+                      <span className="font-medium text-zinc-100">
+                        {s.label}
+                      </span>{" "}
+                      <span className="text-xs text-zinc-500">{s.unit}</span>
                     </td>
                     {LIMIT_KEYS.map((k) => (
                       <td key={k} className={cx(table.td, "py-1.5")}>
@@ -169,12 +238,17 @@ export default function SettingsView() {
                             className={cx(
                               inputCls,
                               "h-8 w-20 px-2 text-right tabular-nums",
-                              (k === "lowDanger" || k === "highDanger") && "text-red-300",
-                              (k === "lowWarn" || k === "highWarn") && "text-amber-300",
+                              (k === "lowDanger" || k === "highDanger") &&
+                                "text-red-300",
+                              (k === "lowWarn" || k === "highWarn") &&
+                                "text-amber-300",
                             )}
                             value={limits[s.id]?.[k] ?? ""}
                             onChange={(e) => {
-                              setLimits((d) => ({ ...d, [s.id]: { ...d[s.id], [k]: e.target.value } }));
+                              setLimits((d) => ({
+                                ...d,
+                                [s.id]: { ...d[s.id], [k]: e.target.value },
+                              }));
                               setLimitsMsg(null);
                             }}
                           />
@@ -188,7 +262,11 @@ export default function SettingsView() {
           </div>
           <div className="space-y-2 px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" size="sm" onClick={() => void saveLimits(limits)}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void saveLimits(limits)}
+              >
                 Save thresholds
               </Button>
               <Button
@@ -202,40 +280,25 @@ export default function SettingsView() {
               >
                 Restore demo values
               </Button>
-              {limitsMsg && <span className={cx("text-xs", limitsMsg.ok ? "text-zinc-400" : "text-red-400")}>{limitsMsg.text}</span>}
+              {limitsMsg && (
+                <span
+                  className={cx(
+                    "text-xs",
+                    limitsMsg.ok ? "text-zinc-400" : "text-red-400",
+                  )}
+                >
+                  {limitsMsg.text}
+                </span>
+              )}
             </div>
             <p className="text-xs text-zinc-500">
-              Helmets warn, alert and send automatic SOS at these limits. Demo values only: real limits come from the site&apos;s
-              certified gas monitors and safety plan.
+              Helmets warn, alert and send automatic SOS at these limits. Demo
+              values only: real limits come from the site&apos;s certified gas
+              monitors and safety plan.
             </p>
           </div>
         </Card>
       </div>
-
-      {confirmReset && (
-        <Modal
-          title="Reset demo data?"
-          description="Deletes every worker, helmet, location, map drawing, report, alert and conversation, and loads the sample site again."
-          onClose={() => setConfirmReset(false)}
-          footer={
-            <>
-              <Button onClick={() => setConfirmReset(false)}>Cancel</Button>
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  void resetDemo().then(() => router.push("/supervisor"));
-                }}
-              >
-                {busy ? "Resetting…" : "Reset everything"}
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm text-zinc-400">This affects everyone using this site, including connected helmets.</p>
-        </Modal>
-      )}
     </>
   );
 }

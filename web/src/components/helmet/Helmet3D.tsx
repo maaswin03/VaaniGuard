@@ -19,6 +19,8 @@ export interface HelmetVisualState {
   headlamp: boolean;
   showLabels: boolean;
   autoRotate: boolean;
+  // Off on the home page, so scrolling the page doesn't zoom the helmet.
+  zoom?: boolean;
 }
 
 const HELMET_Y = 0.12;
@@ -111,6 +113,7 @@ export default function Helmet3D(props: HelmetVisualState) {
 
         <OrbitControls
           enablePan={false}
+          enableZoom={props.zoom ?? true}
           minDistance={2.8}
           maxDistance={8}
           minPolarAngle={0.35}

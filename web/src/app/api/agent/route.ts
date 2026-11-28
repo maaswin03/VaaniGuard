@@ -68,6 +68,7 @@ export async function POST(request: Request) {
     lang?: unknown;
     location?: unknown;
     pending?: unknown;
+    asked?: unknown;
     history?: unknown;
   } | null;
   const text = typeof body?.text === "string" ? body.text.trim().slice(0, MAX_TEXT) : "";
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
   if (!text) return Response.json({ error: "Nothing to process." }, { status: 400 });
   if (!isVoiceLang(lang)) return Response.json({ error: "Language must be ta or hi." }, { status: 400 });
   const location = typeof body?.location === "string" ? body.location.slice(0, 20) : "";
+  const asked = ["defect", "joint", "size", "leak"].includes(body?.asked as string) ? (body?.asked as string) : null;
   const pending = body?.pending && typeof body.pending === "object" ? JSON.stringify(body.pending).slice(0, 400) : "none";
   const history = Array.isArray(body?.history)
     ? (body.history as { who?: unknown; text?: unknown }[])
@@ -91,6 +93,7 @@ export async function POST(request: Request) {
       content: [
         `Worker language: ${lang === "ta" ? "Tamil" : "Hindi"}. Worker is at: ${location || "unknown"}.`,
         `Report in progress: ${pending}.`,
+        asked ? `The helmet just asked the worker for the report's ${asked}; this is probably the answer.` : "",
         history ? `Recent conversation:\n${history}` : "",
         `Worker just said: "${text}"`,
         english ? `(English translation: "${english}")` : "",

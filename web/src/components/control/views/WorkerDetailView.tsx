@@ -7,7 +7,7 @@ import { ago, clock, duration, formatDate, isPast, LANG_NAME, QUICK_REPLIES, typ
 import { useControl } from "@/lib/control/store";
 import { MAX_RECORDING_MS, useRecorder } from "@/lib/voice";
 import type { Lang } from "@/lib/sensors";
-import { AddWorkerDialog, AssignHelmetDialog, AssignLocationDialog, ReportDialog } from "../dialogs";
+import { AddWorkerDialog, AssignHelmetDialog, AssignLocationDialog, CloseIncidentDialog, ReportDialog } from "../dialogs";
 import Icon from "../Icon";
 import { ReadingTile } from "../readings";
 import { Button, Card, cx, Empty, Modal, StatusBadge, Tag } from "../ui";
@@ -20,6 +20,7 @@ export default function WorkerDetailView() {
   const router = useRouter();
   const [dialog, setDialog] = useState<"assign" | "helmet" | "edit" | "remove" | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
   const [error, setError] = useState("");
   const [replyError, setReplyError] = useState("");
 
@@ -58,7 +59,11 @@ export default function WorkerDetailView() {
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{w.name}</h1>
             {live ? <StatusBadge level={levels[w.id]} sos={!!w.sos} /> : <Tag>Off shift</Tag>}
-            {live && !w.live.online && <Tag tone="warning">No link · last sync {ago(now, w.live.lastSyncAt)}</Tag>}
+            {live && !w.live.online && (
+              <span title="Site Control has had no readings from this helmet for over 10 seconds: the helmet is off, out of signal, or (in this prototype) its simulator tab is closed, set offline or paused in the background.">
+                <Tag tone="warning">Helmet not sending · last heard {ago(now, w.live.lastSyncAt)}</Tag>
+              </span>
+            )}
           </div>
           <p className="mt-1 text-sm text-zinc-500">
             {w.id} · {w.crew} · Helmet speaks {LANG_NAME[w.lang]}
@@ -106,7 +111,7 @@ export default function WorkerDetailView() {
                   Dispatch rescue team
                 </Button>
               )}
-              <Button size="sm" onClick={() => c.resolveSos(w.id)}>
+              <Button size="sm" onClick={() => setClosing(true)}>
                 Close incident
               </Button>
             </div>
@@ -304,7 +309,7 @@ export default function WorkerDetailView() {
                         <span className="text-xs text-zinc-500">{ago(now, r.at)}</span>
                       </div>
                       <div className="text-zinc-400">{r.summary}</div>
-                      {r.saidLocal && <div className="mt-0.5 truncate text-xs text-zinc-500">“{r.saidLocal}”</div>}
+                      {(r.saidEn || r.saidLocal) && <div className="mt-0.5 truncate text-xs text-zinc-500">“{r.saidEn || r.saidLocal}”</div>}
                     </button>
                   </li>
                 ))}
@@ -335,6 +340,7 @@ export default function WorkerDetailView() {
       {dialog === "assign" && <AssignLocationDialog workerId={w.id} onClose={() => setDialog(null)} />}
       {dialog === "helmet" && <AssignHelmetDialog workerId={w.id} onClose={() => setDialog(null)} />}
       {dialog === "edit" && <AddWorkerDialog workerId={w.id} onClose={() => setDialog(null)} />}
+      {closing && <CloseIncidentDialog workerId={w.id} onClose={() => setClosing(false)} />}
       {reportId && <ReportDialog reportId={reportId} onClose={() => setReportId(null)} />}
       {dialog === "remove" && (
         <Modal
@@ -401,8 +407,9 @@ function Line({ line, now }: { line: TranscriptLine; now: number }) {
         <div className="text-[11px] text-zinc-500">{ago(now, line.at)}</div>
       </div>
       <div className="min-w-0">
-        {line.local && <p className="text-sm text-zinc-100">{line.local}</p>}
-        <p className={line.local ? "text-xs text-zinc-500" : "text-sm text-zinc-300"}>{line.en}</p>
+        {/* English first for the supervisor; the line as spoken underneath. */}
+        <p className="text-sm text-zinc-100">{line.en}</p>
+        {line.local && line.local !== line.en && <p className="mt-0.5 text-xs text-zinc-500">{line.local}</p>}
       </div>
     </li>
   );

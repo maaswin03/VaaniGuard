@@ -74,7 +74,9 @@ export default function GeoMap(props: Props) {
   const map = useRef<MLMap | null>(null);
   const markers = useRef(new Map<string, Marker>());
   const areaLabels = useRef(new Map<string, Marker>());
-  const [ready, setReady] = useState(false);
+  // The map whose style has finished loading. React may create and discard a map before it loads (development
+  // double-mount, hot reload), so style changes only go to a map that is both current and loaded.
+  const [loaded, setLoaded] = useState<MLMap | null>(null);
 
   const handleClick = useEffectEvent((at: LngLat, hit: { path?: string; area?: string }) => {
     if (props.mode === "view" && hit.path) return props.onPathClick(hit.path);
@@ -94,9 +96,10 @@ export default function GeoMap(props: Props) {
       zoom: 16,
       attributionControl: { compact: true },
     });
-    // The dark style references a few pattern images it doesn't ship; give it a transparent one instead of warning.
-    m.on("styleimagemissing", (e) => {
-      if (!m.hasImage(e.id)) m.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
+    // The dark style references a few pattern images it doesn't ship (for example "wood-pattern"). Supply a transparent
+    // pixel through the resolver, which MapLibre consults before it warns about a missing image.
+    m.setMissingStyleImageResolver((id) => {
+      if (!m.hasImage(id)) m.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
     });
     m.addControl(new NavigationControl({ showCompass: true }), "top-right");
     m.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
@@ -151,7 +154,7 @@ export default function GeoMap(props: Props) {
         filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-radius": 5, "circle-color": "#f2b705", "circle-stroke-color": "#07090c", "circle-stroke-width": 1.5 },
       });
-      setReady(true);
+      if (map.current === m) setLoaded(m);
     });
     m.on("click", (e) => {
       const near = m.queryRenderedFeatures(
@@ -183,10 +186,10 @@ export default function GeoMap(props: Props) {
   }, []);
 
   useEffect(() => {
-    const m = map.current;
-    if (!m || !ready) return;
+    const m = loaded;
+    if (!m || m !== map.current || !m.getLayer("satellite")) return;
     m.setLayoutProperty("satellite", "visibility", props.basemap === "satellite" ? "visible" : "none");
-  }, [props.basemap, ready]);
+  }, [props.basemap, loaded]);
 
   useEffect(() => {
     const m = map.current;
@@ -195,8 +198,8 @@ export default function GeoMap(props: Props) {
   }, [props.mode]);
 
   useEffect(() => {
-    const m = map.current;
-    if (!m || !ready) return;
+    const m = loaded;
+    if (!m || m !== map.current || !m.getSource("areas")) return;
     const sel = props.selection;
     const openReportPoints = new Set(props.reports.filter((r) => !r.reviewedAt && r.pointId).map((r) => r.pointId));
     (m.getSource("areas") as GeoJSONSource).setData(
@@ -242,7 +245,7 @@ export default function GeoMap(props: Props) {
       draft.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: props.draftArea } });
     }
     (m.getSource("draft") as GeoJSONSource).setData(fc(draft));
-  }, [ready, props.areas, props.paths, props.points, props.locations, props.reports, props.draftArea, props.selection]);
+  }, [loaded, props.areas, props.paths, props.points, props.locations, props.reports, props.draftArea, props.selection]);
 
   useEffect(() => {
     const m = map.current;

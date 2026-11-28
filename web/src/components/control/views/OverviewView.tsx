@@ -107,7 +107,11 @@ export default function OverviewView() {
                       <td className={table.td}>
                         <div className="flex items-center gap-2">
                           <StatusBadge level={levels[w.id]} sos={!!w.sos} />
-                          {!w.live.online && <Tag>No link</Tag>}
+                          {!w.live.online && (
+                            <span title="Site Control has had no readings from this helmet for over 10 seconds: the helmet is off, out of signal, or (in this prototype) its simulator tab is closed, set offline or paused in the background.">
+                              <Tag tone="warning">Not sending</Tag>
+                            </span>
+                          )}
                         </div>
                       </td>
                       {(["h2s", "ch4", "co", "o2", "hr", "spo2"] as const).map((id) => (

@@ -85,6 +85,8 @@ export interface Live {
 export interface Sos {
   at: number;
   trigger: string;
+  // The incidents row that records this SOS, kept after it closes.
+  incidentId?: string;
   ackAt?: number;
   ackBy?: string;
   rescueAt?: number;
@@ -164,6 +166,35 @@ export function reportSummary(r: Pick<Report, "joint" | "defect" | "size" | "lea
     .replace(/^./, (c) => c.toUpperCase());
 }
 
+export type IncidentSource = "worker" | "automatic" | "supervisor" | "demo";
+export type IncidentOutcome = "out" | "false_alarm" | "cancelled";
+
+// One SOS, from raised to closed. Stays in the history after it is closed.
+export interface Incident {
+  id: string;
+  workerId: string;
+  workerName: string;
+  helmetId: string;
+  locationId: string;
+  source: IncidentSource;
+  trigger: string;
+  raisedAt: number;
+  ackAt?: number;
+  ackBy?: string;
+  rescueAt?: number;
+  rescueBy?: string;
+  closedAt?: number;
+  closedBy?: string;
+  outcome?: IncidentOutcome;
+  note: string;
+}
+
+export const OUTCOME_LABEL: Record<IncidentOutcome, string> = {
+  out: "Worker brought out",
+  false_alarm: "False alarm, worker continued",
+  cancelled: "Cancelled by the worker",
+};
+
 export interface Settings {
   siteName: string;
   shift: string;
@@ -184,6 +215,7 @@ export interface ControlState {
   points: Point[];
   alerts: SiteAlert[];
   reports: Report[];
+  incidents: Incident[];
 }
 
 export const ROLE_TITLES = ["Shift in-charge", "Entry attendant", "Site supervisor"];
@@ -817,6 +849,7 @@ export function createSeed(now: number): ControlState {
     points,
     alerts,
     reports,
+    incidents: [],
   };
 }
 

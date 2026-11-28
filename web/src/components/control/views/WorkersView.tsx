@@ -133,7 +133,11 @@ export default function WorkersView() {
                         {w.assignment ? (
                           <div className="flex items-center gap-2">
                             <StatusBadge level={levels[w.id]} sos={!!w.sos} />
-                            {!w.live.online && <Tag>No link</Tag>}
+                            {!w.live.online && (
+                              <span title="Site Control has had no readings from this helmet for over 10 seconds: the helmet is off, out of signal, or (in this prototype) its simulator tab is closed, set offline or paused in the background.">
+                                <Tag tone="warning">Helmet not sending</Tag>
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <span className="text-xs text-zinc-500">—</span>

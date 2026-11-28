@@ -191,12 +191,15 @@ function ReportRow({
         ) : (
           <span className="text-zinc-100">{r.summary}</span>
         )}
-        {r.saidLocal ? (
+        {/* English first; the worker's own words, as spoken, underneath in small type. */}
+        {r.saidLocal || r.saidEn ? (
           <blockquote className="mt-1.5 border-l-2 border-white/10 pl-2.5 break-words">
-            <p lang={r.lang ?? undefined} className="text-sm text-zinc-200">
-              “{r.saidLocal}”
-            </p>
-            {r.saidEn && <p className="mt-0.5 text-xs text-zinc-500">{r.saidEn}</p>}
+            {r.saidEn && <p className="text-sm text-zinc-200">“{r.saidEn}”</p>}
+            {r.saidLocal && (
+              <p lang={r.lang ?? undefined} className="mt-0.5 text-xs text-zinc-500">
+                {r.saidLocal}
+              </p>
+            )}
           </blockquote>
         ) : (
           <p className="mt-1 text-xs text-zinc-500">{r.workerId ? "No recording kept" : "Logged in Site Control"}</p>

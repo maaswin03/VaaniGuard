@@ -93,7 +93,6 @@ export default function LocationsView() {
                                 <Link href={`/supervisor/workers/${w.id}`} className="text-zinc-100 hover:underline">
                                   {w.name}
                                 </Link>
-                                <span className="text-xs text-zinc-500"> · {w.assignment?.position === "entry" ? "Entry" : "Standby"}</span>
                               </div>
                             ))}
                             {entry.length > 0 && standby.length === 0 && <Tag tone="warning">No standby attendant</Tag>}

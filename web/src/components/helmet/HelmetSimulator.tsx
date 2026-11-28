@@ -24,15 +24,45 @@ import { detectIntent, transcribe, useDeviceRecognizer, useHelmetVoice, useRecor
 import { AUTO_SOS_RULES, autoSos, MISSED_AFTER_SEC, STILL_AFTER_SEC } from "@/lib/rules";
 import { OFFLINE_SAVED, offlineAnswer } from "@/lib/agent/offline";
 import HelmetTag from "./HelmetTag";
+import HelmetIntro, { useHelmetIntro } from "./HelmetIntro";
 import Select from "@/components/ui/Select";
-import { askFor, cleanDraft, EMPTY_DRAFT, mergeDraft, missingFields, NOT_IN_SOP, readBack, type ReportDraft } from "@/lib/agent/report";
+import { intervalLabel, intervalOptions } from "@/lib/checkin";
+import {
+  answerFor,
+  askFor,
+  cleanDraft,
+  EMPTY_DRAFT,
+  groundDraft,
+  isDifferentDefect,
+  mergeDraft,
+  missingFields,
+  NOT_IN_SOP,
+  NOT_LINKED,
+  readBack,
+  type ReportDraft,
+  type ReportField,
+} from "@/lib/agent/report";
 import type { AgentTurn } from "@/app/api/agent/route";
 
 const MAX_FOLLOW_UPS = 3;
 
+interface Draft {
+  report: ReportDraft;
+  asks: number;
+  asked: ReportField | null;
+  skipped: ReportField[];
+  said: { local: string[]; en: string[] };
+}
+
 function normaliseLocation(v: string | null) {
   const m = v?.trim().match(/^([A-Za-z]{2,4})[-\s]?(\d{1,4})$/);
   return m ? `${m[1].toUpperCase()}-${m[2]}` : null;
+}
+
+// Speech-to-text sometimes hears "joint" as "giant" (and the Tamil spelling likewise). Neither belongs on a sewer site.
+function fixSiteWords(t: { transcript: string; english: string }) {
+  const fix = (v: string) => v.replace(/\bgiants?\b/gi, "joint").replace(/ஜெயண்ட்|ஜெயின்ட்/g, "ஜாயிண்ட்");
+  return { transcript: fix(t.transcript), english: fix(t.english) };
 }
 
 function both(text: string): Record<Lang, string> {
@@ -53,12 +83,6 @@ interface LogEntry {
 
 type CheckinPhase = "counting" | "asking";
 
-// Short intervals for demos; the site's own interval (Settings in Site Control) is always offered and used by default.
-const DEMO_INTERVALS = [30, 60];
-
-function intervalLabel(sec: number) {
-  return sec >= 120 && sec % 60 === 0 ? `${sec / 60} min` : `${sec}s`;
-}
 
 function now() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -82,7 +106,9 @@ export default function HelmetSimulator() {
   const [online, setOnline] = useState(true);
   const [processing, setProcessing] = useState(false);
   // A report in progress, with everything the worker said for it (kept on the report in their words and in English).
-  const [draft, setDraft] = useState<{ report: ReportDraft; asks: number; said: { local: string[]; en: string[] } } | null>(null);
+  // A report in progress: the fields so far, how many follow-ups were asked, which field the helmet is waiting for,
+  // and everything the worker said for it (kept on the report in their words and in English).
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [headlamp, setHeadlamp] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -98,6 +124,7 @@ export default function HelmetSimulator() {
   const logId = useRef(0);
   const voiceWarned = useRef(false);
   const voice = useHelmetVoice();
+  const intro = useHelmetIntro();
   const recorder = useRecorder(() => void finishRecording());
   const device = useDeviceRecognizer(() => void finishRecording());
   const speaking = voice.speaking;
@@ -121,8 +148,20 @@ export default function HelmetSimulator() {
       speak(PHRASES.sosClosed);
       addLog("Supervisor closed the SOS incident");
     },
+    (label, message) => addLog(`${label} couldn't be sent to Site Control: ${message}`, "danger"),
+    (raised) => {
+      // SOS raised from Site Control: sound the helmet alarm. The supervisor's spoken instruction follows.
+      setSos(true);
+      autoArmed.current = false;
+      addLog(`SOS raised by Site Control: ${raised.trigger}`, "danger");
+    },
   );
   const lang: Lang = link.worker?.lang ?? localLang;
+  // Act as a helmet that exists: if the chosen one isn't registered (for example on a new, empty site),
+  // switch to the first helmet a worker carries, or else the first in service.
+  if (link.helmets.length && !link.helmets.some((h) => h.id === helmetId)) {
+    setHelmetId((link.helmets.find((h) => h.holder) ?? link.helmets[0]).id);
+  }
   // Adopt the site's check-in interval when the helmet links, and whenever the supervisor changes it.
   const siteInterval = link.settings?.checkin_interval_sec ?? null;
   const [adoptedInterval, setAdoptedInterval] = useState<number | null>(null);
@@ -255,9 +294,13 @@ export default function HelmetSimulator() {
     }
   }
 
+  // The interval is site-wide: changing it here saves it to Site Control Settings, which every helmet follows.
   function changeInterval(sec: number) {
     setCheckinInterval(sec);
+    setAdoptedInterval(sec);
     setCheckin({ phase: "counting", remaining: sec, waiting: 0 });
+    const shared = link.setCheckinInterval(sec);
+    addLog(`Check-in every ${intervalLabel(sec)}${shared ? ", saved for the whole site" : " on this helmet only (not linked to Site Control)"}`);
   }
 
   async function toggleMic() {
@@ -302,7 +345,7 @@ export default function HelmetSimulator() {
     setProcessing(true);
     setCaption({ who: "system", en: "Transcribing…" });
     try {
-      const t = await transcribe(audio, lang);
+      const t = fixSiteWords(await transcribe(audio, lang));
       if (!t.transcript) {
         speak(PHRASES.didntCatch);
         return;
@@ -363,20 +406,74 @@ export default function HelmetSimulator() {
     convo.current = [...convo.current, { who: "helmet" as const, text: local }].slice(-8);
   }
 
+  // Saves a report (complete, or as far as it got) and reads it back to the worker.
+  function finishReport(d: Draft) {
+    const loc = normaliseLocation(d.report.location) || locationId || "unknown";
+    setDraft(null);
+    if (link.status !== "linked") {
+      addLog("Report not sent: this helmet isn't assigned to a worker in Site Control", "warning");
+      helmetSays(NOT_LINKED[lang], NOT_LINKED.en);
+      return;
+    }
+    const s = link.saveReport({
+      location: loc,
+      report: d.report,
+      saidLocal: d.said.local.join(" · "),
+      saidEn: d.said.en.join(" · "),
+      lang,
+    });
+    addLog(`Report saved: ${loc}, ${s}`);
+    const rb = readBack(d.report, loc);
+    helmetSays(rb[lang], rb.en);
+  }
+
+  // Continues a report: asks for the next missing field (up to MAX_FOLLOW_UPS times), or saves it.
+  function continueReport(d: Draft) {
+    const missing = missingFields(d.report, d.skipped);
+    if (missing.length && d.asks < MAX_FOLLOW_UPS) {
+      const field = missing[0];
+      setDraft({ ...d, asks: d.asks + 1, asked: field });
+      const q = askFor(field);
+      addLog(`Report in progress, asking for ${field}`);
+      helmetSays(q[lang], q.en);
+      return;
+    }
+    finishReport(d);
+  }
+
+  function withWords(d: Draft | null, text: string, english: string): Draft["said"] {
+    return { local: [...(d?.said.local ?? []), text], en: [...(d?.said.en ?? []), english || text] };
+  }
+
   async function runAgent(text: string, english: string) {
+    // A reply to the helmet's own follow-up question is read on the helmet: fast, free and never lost.
+    if (draft?.asked) {
+      const answer = answerFor(draft.asked, text, english);
+      if (answer === "skip") {
+        addLog(`Worker doesn't know the ${draft.asked}; not asking again`);
+        continueReport({ ...draft, skipped: [...draft.skipped, draft.asked], said: withWords(draft, text, english) });
+        return;
+      }
+      if (answer) {
+        addLog(`Answer for ${draft.asked}: ${Object.values(answer)[0]}`);
+        continueReport({ ...draft, report: cleanDraft(mergeDraft(draft.report, answer)), said: withWords(draft, text, english) });
+        return;
+      }
+    }
+
     setCaption({ who: "system", en: "Thinking…" });
     let turn: AgentTurn;
     try {
       const res = await fetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, english, lang, location: locationId, pending: draft?.report ?? null, history: convo.current.slice(-6) }),
+        body: JSON.stringify({ text, english, lang, location: locationId, pending: draft?.report ?? null, asked: draft?.asked ?? null, history: convo.current.slice(-6) }),
       });
       const body = (await res.json()) as AgentTurn & { error?: string };
       if (!res.ok) throw new Error(body.error ?? "The agent failed.");
       turn = body;
     } catch (e) {
-      // Without the agent, the message still reaches the supervisor.
+      // Without the agent, the words still reach the supervisor (they're in the conversation), and a report in progress is kept.
       addLog(`Agent unavailable: ${(e as Error).message}`, "warning");
       speak(PHRASES.sentToSupervisor);
       return;
@@ -393,36 +490,32 @@ export default function HelmetSimulator() {
     }
 
     if (turn.intent === "report") {
-      const next = {
-        report: cleanDraft(mergeDraft(draft?.report ?? EMPTY_DRAFT, turn.report)),
-        asks: (draft?.asks ?? 0) + 1,
-        said: { local: [...(draft?.said.local ?? []), text], en: [...(draft?.said.en ?? []), english || text] },
-      };
-      const missing = missingFields(next.report);
-      if (missing.length && next.asks <= MAX_FOLLOW_UPS) {
-        setDraft(next);
-        const q = askFor(missing[0]);
-        addLog(`Report in progress, asking for ${missing[0]}`);
-        helmetSays(q[lang], q.en);
+      const heard = cleanDraft(groundDraft(mergeDraft(EMPTY_DRAFT, turn.report), text, english, draft?.asked ?? null));
+      // Nothing about a defect or a joint, and no report open: not a report (for example a stray "no").
+      if (!draft && !heard.defect && !heard.joint) {
+        addLog("Heard no defect to report", "warning");
+        helmetSays(PHRASES.didntCatch.local[lang], PHRASES.didntCatch.en);
         return;
       }
-      const loc = normaliseLocation(next.report.location) || locationId || "unknown";
-      const s = link.saveReport({
-        location: loc,
-        report: next.report,
-        saidLocal: next.said.local.join(" · "),
-        saidEn: next.said.en.join(" · "),
-        lang,
+      // A different joint or location means a new defect: save the one in progress first, then start the new one.
+      if (draft && isDifferentDefect(draft.report, heard)) {
+        addLog("New defect described: saving the report in progress first");
+        finishReport(draft);
+        continueReport({ report: heard, asks: 0, asked: null, skipped: [], said: withWords(null, text, english) });
+        return;
+      }
+      continueReport({
+        report: cleanDraft(mergeDraft(draft?.report ?? EMPTY_DRAFT, heard)),
+        asks: draft?.asks ?? 0,
+        asked: null,
+        skipped: draft?.skipped ?? [],
+        said: withWords(draft, text, english),
       });
-      setDraft(null);
-      addLog(`Report saved: ${s}`);
-      const rb = readBack(next.report, loc);
-      helmetSays(rb[lang], rb.en);
       return;
     }
 
-    setDraft(null);
     if (turn.intent === "question") {
+      // A safety question in the middle of a report is answered, and the report stays open.
       if (!turn.sop_section) {
         addLog("Question not covered by the safety document; passed to supervisor", "warning");
         helmetSays(NOT_IN_SOP[lang], NOT_IN_SOP.en);
@@ -434,11 +527,14 @@ export default function HelmetSimulator() {
       convo.current = [...convo.current, { who: "helmet" as const, text: turn.reply_local }].slice(-8);
       return;
     }
+
+    // Anything else ends a report in progress: save what was given rather than lose it.
+    if (draft) finishReport(draft);
     if (turn.intent === "message") {
-      helmetSays(PHRASES.sentToSupervisor.local[lang], PHRASES.sentToSupervisor.en);
+      if (!draft) helmetSays(PHRASES.sentToSupervisor.local[lang], PHRASES.sentToSupervisor.en);
       return;
     }
-    helmetSays(turn.reply_local, turn.reply_en);
+    if (!draft) helmetSays(turn.reply_local, turn.reply_en);
   }
 
   function toggleSos() {
@@ -459,7 +555,7 @@ export default function HelmetSimulator() {
     setSos(true);
     addLog("SOS raised by worker", "danger");
     speak(PHRASES.sos);
-    link.setSos({ at: Date.now(), trigger: "SOS raised by the worker" });
+    link.setSos({ at: Date.now(), trigger: "SOS raised by the worker" }, "worker");
     link.raiseAlert({
       level: "danger",
       kind: "sos",
@@ -483,7 +579,7 @@ export default function HelmetSimulator() {
       en: [warn?.en, PHRASES.autoSos.en].filter(Boolean).join(" "),
     };
     speak(c);
-    link.setSos({ at: Date.now(), trigger: `Automatic: ${trigger}` });
+    link.setSos({ at: Date.now(), trigger: `Automatic: ${trigger}` }, "automatic");
     link.raiseAlert({
       level: "danger",
       kind: "sos",
@@ -510,6 +606,7 @@ export default function HelmetSimulator() {
 
   return (
     <div className="flex h-dvh flex-col bg-[#07090c] text-zinc-200">
+      {intro.open && <HelmetIntro onClose={intro.close} />}
       <Header
         online={online}
         onToggleNetwork={toggleNetwork}
@@ -519,6 +616,7 @@ export default function HelmetSimulator() {
         link={link}
         helmetId={helmetId}
         onHelmetChange={setHelmetId}
+        onAbout={intro.show}
       />
 
       <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -627,7 +725,6 @@ export default function HelmetSimulator() {
               remaining={checkin.remaining}
               waiting={checkin.waiting}
               interval={checkinInterval}
-              siteInterval={siteInterval}
               ask={short.ask}
               reply={short.reply}
               onRespond={() => respondCheckin()}
@@ -673,6 +770,7 @@ function Header({
   link,
   helmetId,
   onHelmetChange,
+  onAbout,
 }: {
   online: boolean;
   onToggleNetwork: () => void;
@@ -682,16 +780,8 @@ function Header({
   link: HelmetLink;
   helmetId: string;
   onHelmetChange: (id: string) => void;
+  onAbout: () => void;
 }) {
-  const w = link.worker;
-  const who = w
-    ? `${w.name} · ${w.crew}`
-    : link.status === "unassigned"
-      ? "No worker carries this helmet"
-      : link.status === "connecting"
-        ? "Connecting…"
-        : "Demo worker";
-  const where = w ? (w.location_id ? `${w.location_id} · ${w.position === "standby" ? "standby" : "entry"}` : "Off shift") : null;
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 bg-black/40 px-4 py-2.5">
       <div className="flex items-center gap-3">
@@ -721,17 +811,17 @@ function Header({
               }))}
             />
           ) : (
-            <span className="font-mono text-zinc-100">{helmetId}</span>
+            <span className="text-zinc-400">{link.status === "connecting" ? "Connecting…" : "No helmet registered in Site Control"}</span>
           )}
         </Chip>
-        <Chip>{who}</Chip>
-        {where && <Chip>{where}</Chip>}
-        {link.settings && (
-          <Chip>
-            {link.settings.role_title}: {link.settings.supervisor}
-          </Chip>
-        )}
         <LinkChip link={link} online={online} />
+        <button
+          type="button"
+          onClick={onAbout}
+          className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-400 hover:text-zinc-100"
+        >
+          About this simulator
+        </button>
         <div className="flex items-center gap-1.5">
           <span className="text-zinc-500">Language</span>
           <Segmented value={lang} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} onChange={(v) => onLangChange(v as Lang)} />
@@ -910,7 +1000,6 @@ function CheckinPanel({
   remaining,
   waiting,
   interval,
-  siteInterval,
   ask,
   reply,
   onRespond,
@@ -920,7 +1009,6 @@ function CheckinPanel({
   remaining: number;
   waiting: number;
   interval: number;
-  siteInterval: number | null;
   ask: string;
   reply: string;
   onRespond: () => void;
@@ -979,13 +1067,15 @@ function CheckinPanel({
           >
             Reply “{reply}”
           </button>
-          <Segmented
-            value={String(interval)}
-            options={[...new Set([...DEMO_INTERVALS, siteInterval ?? 120])]
-              .sort((a, b) => a - b)
-              .map((s) => ({ value: String(s), label: s === siteInterval ? `${intervalLabel(s)} · site` : intervalLabel(s) }))}
-            onChange={(v) => onIntervalChange(Number(v))}
-          />
+          <div className="w-32">
+            <Select
+              aria-label="Check-in interval"
+              variant="compact"
+              value={String(interval)}
+              onChange={(v) => onIntervalChange(Number(v))}
+              options={intervalOptions(interval).map((sec) => ({ value: String(sec), label: `Every ${intervalLabel(sec)}` }))}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -1051,7 +1141,7 @@ function Segmented({
           type="button"
           onClick={() => onChange(o.value)}
           aria-pressed={o.value === value}
-          className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${
+          className={`whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] transition-colors ${
             o.value === value ? "bg-white/15 text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
           }`}
         >

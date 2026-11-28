@@ -1279,19 +1279,14 @@ export function ReportDialog({
         </>
       }
     >
-      {existing?.saidLocal && (
+      {(existing?.saidEn || existing?.saidLocal) && (
         <div className="rounded-md border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-          <div className="text-xs font-medium text-zinc-400">
-            What the worker said
-          </div>
-          <p
-            lang={existing.lang ?? undefined}
-            className="mt-1 text-sm text-zinc-100"
-          >
-            {existing.saidLocal}
-          </p>
-          {existing.saidEn && (
-            <p className="mt-0.5 text-xs text-zinc-500">{existing.saidEn}</p>
+          <div className="text-xs font-medium text-zinc-400">What the worker said</div>
+          {existing.saidEn && <p className="mt-1 text-sm text-zinc-100">{existing.saidEn}</p>}
+          {existing.saidLocal && (
+            <p lang={existing.lang ?? undefined} className="mt-0.5 text-xs text-zinc-500">
+              {existing.saidLocal}
+            </p>
           )}
         </div>
       )}
@@ -1498,6 +1493,56 @@ export function PointDialog({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
+      </Field>
+      <ErrorText>{submit.error}</ErrorText>
+    </Modal>
+  );
+}
+
+// Closing an SOS records what happened. A worker brought out of the space has their shift ended.
+export function CloseIncidentDialog({ workerId, onClose }: { workerId: string; onClose: () => void }) {
+  const { worker, resolveSos } = useControl();
+  const w = worker(workerId);
+  const [outcome, setOutcome] = useState<"out" | "false_alarm">("out");
+  const [note, setNote] = useState("");
+  const submit = useSubmit(onClose);
+  if (!w?.sos) return null;
+  return (
+    <Modal
+      title={`Close the SOS for ${w.name}`}
+      description={`${w.assignment?.locationId ?? ""} · ${w.sos.trigger}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={submit.busy} onClick={() => submit.run(resolveSos(w.id, outcome, note.trim()))}>
+            Close incident
+          </Button>
+        </>
+      }
+    >
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium text-zinc-200">What happened?</legend>
+        <div className="grid gap-2">
+          {(
+            [
+              ["out", "The worker is out of the space", "Their shift at this location ends. Assign them again to send them back in."],
+              ["false_alarm", "False alarm", "The worker is safe and carries on at the same location."],
+            ] as const
+          ).map(([value, label, hint]) => (
+            <label
+              key={value}
+              className={`cursor-pointer rounded-md border px-3 py-2.5 ${outcome === value ? "border-zinc-300 ring-1 ring-zinc-300" : "border-white/15"}`}
+            >
+              <input type="radio" name="outcome" className="sr-only" checked={outcome === value} onChange={() => setOutcome(value)} />
+              <div className="text-sm font-medium text-zinc-100">{label}</div>
+              <div className="text-xs text-zinc-500">{hint}</div>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Field label="Note (optional)">
+        <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rescued by team 2, taken to first aid" />
       </Field>
       <ErrorText>{submit.error}</ErrorText>
     </Modal>

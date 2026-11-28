@@ -12,6 +12,7 @@ The hackathon prototype has two parts:
 
 | Part | Route | Status |
 | --- | --- | --- |
+| **Home page**: landing page with an animated voice orb acting out a voice report, a gas warning and an automatic SOS (Tamil, then Hindi), Speak · Warn · Rescue, the languages, and links to both sides | `/` | Done |
 | **Helmet simulator**: stands in for the helmet hardware in the browser | `/helmet` | Working, linked live to Site Control |
 | **Site Control**: the supervisor's dashboard | `/supervisor` | Working, on a Supabase database |
 
@@ -54,13 +55,15 @@ A dark, multi-page console for the supervisor, with a left navigation. It reads 
 | --- | --- |
 | **Overview** | Active SOS incidents, key numbers (workers on shift, inside confined spaces, open alerts, helmets available), the crew on shift with live readings, open alerts and reports to review |
 | **Live map** | Real map (dark streets or satellite) of GPS-pinned locations, work areas and pipe or tunnel paths, with each location's status, crew and open reports. See [Live map](#live-map) below |
+| **SOS** | Raise an SOS for everyone on shift at a location (each helmet sounds its alarm and says "come out now" in the worker's language), handle active incidents, and see the history of every incident: who raised it (worker, helmet rules, Site Control), response times and outcome |
 | **Alerts** | All alerts with status and severity filters. Acknowledging records the supervisor's role title and the time |
 | **Reports** | Defect reports with the finding (defect, joint, size, leaking), the inspection point, the helmet that sent it, and what the worker said in Tamil or Hindi with the English translation. Search, log a new report, correct one, mark reviewed or reopen, delete |
 | **Workers** | Roster with search and filters. Add or edit a worker (the helmet switches language at once), give them a helmet, assign them to a location as entry worker or standby attendant, move them, end their shift, or remove them |
 | **Worker page** | Live readings with trend lines, assignment, helmet, profile, conversation in Tamil or Hindi with English underneath, and reply by voice or quick replies. During an SOS: an incident panel with trigger, standby attendant, timeline, and Acknowledge, Dispatch rescue team and Close incident |
 | **Helmets** | Inventory with status, battery, firmware and calibration due. **Scan helmet tag** (camera QR, NFC on Android Chrome, or typed ID) to check a helmet and assign it at shift start. Register, edit (serial, firmware, calibration date, battery) or delete a helmet, assign or return it, send it to maintenance |
 | **Locations** | Manholes, shafts, mine sections, tunnels and wet wells with their GPS position and area. Add, edit or remove a location (with GPS), see who is working there, assign a worker |
-| **Settings** | Site name, shift, your name and role title, check-in interval, editable safety thresholds, and demo data. Helmets pick up the check-in interval and thresholds at once |
+| **Settings** | Site name, shift, your name and role title, check-in interval and editable safety thresholds. The check-in interval is one site-wide setting: change it here or on a helmet and both update at once |
+| **Demo** | Run the SOS scenario, open the helmet simulator, or reset the sample data |
 
 Safety rules built into assignment:
 
@@ -70,7 +73,7 @@ Safety rules built into assignment:
 - A worker whose confined-space training has expired can't be assigned.
 - Sending someone in without a standby attendant at that location shows a warning.
 
-A red SOS banner shows on every page until the incident is closed. The **Demo** menu in the top bar runs the SOS scenario (a worker misses two check-ins and stops moving with methane at warning level) and resets the sample data.
+A red SOS banner shows on every page until the incident is closed. Closing an incident asks what happened: **the worker is out of the space** (their shift at that location ends) or **false alarm** (they carry on). Every incident is kept in the `incidents` table for the SOS history. "Helmet not sending" means Site Control has had no readings from that helmet for over 10 seconds (in the prototype: the simulator tab is closed, set offline or paused by the browser in the background). The **Demo** page runs the SOS scenario (a worker misses two check-ins and stops moving with methane at warning level) and loads the sample site or clears all data.
 
 #### Live map
 
@@ -110,6 +113,10 @@ Workers without a connected helmet get simulated readings, labelled "Simulated" 
 Each utterance that isn't SOS or a check-in reply goes to `/api/agent`, which calls Sarvam's `sarvam-105b-conversations` model with a strict JSON schema. The model only classifies and extracts; the helmet's code decides what to ask and what to save.
 
 - **Defect reports:** fields (location, joint, defect, size, leak) are merged across turns. The helmet asks one fixed, well-worded follow-up at a time (at most three), reads the report back, saves it, and attaches it to the matching inspection point on the map (for example "MH-14 · J2"). Reports queue on the helmet if the network drops.
+  - Short answers to the helmet's own question ("பத்து சென்டிமீட்டர்", "இல்ல", "हाँ") are read on the helmet without the AI. "I don't know" skips that question.
+  - Fields the model returns are kept only if the worker's words support them (a leak word for leaking, a unit for size, "joint" for the joint, an ID like MH-14 for the location), so nothing is invented.
+  - Describing a different joint or location mid-report saves the first report and starts a new one. A safety question mid-report is answered and the report stays open; anything else saves what was given.
+  - A helmet that isn't assigned to a worker says the report couldn't be sent, rather than pretending. A write that keeps failing is retried, then dropped with a note in the session log, so it can't block the rest of the queue.
 - **Safety questions:** answered only from the site's safety document, with the section recorded for the supervisor. If the document doesn't cover it, the helmet says so and tells the worker to ask the supervisor.
 - **Messages:** forwarded to the supervisor.
 - **Urgent descriptions** (a partner not responding, collapse, injury, gas symptoms) also raise a red alert in Site Control.
@@ -141,7 +148,7 @@ The safety document in `web/src/lib/agent/sop.ts` and the offline answers are a 
 
 You need Node.js 20 or newer and a Supabase project.
 
-1. In the Supabase SQL editor, run the files in `web/supabase/migrations/` in order.
+1. In the Supabase SQL editor, run the whole of `web/supabase/schema.sql`. Running it again later wipes all VaaniGuard data and rebuilds the tables empty.
 2. Copy `web/.env.example` to `web/.env.local` and fill in the Supabase project URL and **publishable** key (Project Settings → API), and your `SARVAM_API_KEY` (server-only, from dashboard.sarvam.ai).
 3. Install and run:
 
@@ -151,7 +158,7 @@ npm install
 npm run dev
 ```
 
-Sample data loads the first time Site Control opens on an empty database. **Settings → Reset demo data** restores it. `npm install` also copies the MapLibre map worker into `public/`.
+A new database starts empty: add locations, helmets and workers in Site Control. To see the prototype with sample data, open **Demo → Load sample site**; **Demo → Clear all data** empties it again. The helmet simulator acts as the first registered helmet a worker carries. `npm install` also copies the MapLibre map worker into `public/`.
 
 Then open <http://localhost:3000/helmet> for the helmet simulator, or <http://localhost:3000/supervisor> for Site Control.
 
@@ -200,7 +207,7 @@ web/                             Next.js app
     agent/offline.ts             Built-in safety answers for when there is no network
     server/sarvam.ts             Sarvam client used by the voice API routes
     supabase.ts                  Supabase client and the live readings channel
-  supabase/migrations/           Database schema
+  supabase/schema.sql            Database schema (run once in the Supabase SQL editor)
 ```
 
 To add another language, add it to `Lang` in `sensors.ts`, add the sensor names there, and add each phrase in `i18n.ts`.

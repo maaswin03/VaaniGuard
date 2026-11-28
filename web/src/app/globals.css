@@ -8,7 +8,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans), var(--font-tamil), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), var(--font-tamil), var(--font-devanagari), var(--font-kannada), var(--font-telugu),
+    var(--font-malayalam), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
@@ -145,4 +146,80 @@ body {
 .vg-bar {
   height: 25%;
   animation: vg-bar 0.7s ease-in-out infinite;
+}
+
+/* ---------- Home page ---------- */
+
+@keyframes vg-ring {
+  0% { transform: scale(0.85); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+.vg-ring { animation: vg-ring 3.9s ease-out infinite; }
+
+@keyframes vg-pop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.vg-pop { animation: vg-pop 0.45s ease-out both; }
+
+.vg-reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.vg-reveal[data-shown="true"] { opacity: 1; transform: none; }
+
+/* Film grain over the whole home page */
+.vg-grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.vg-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* A moving sound wave, drawn as an SVG path */
+@keyframes vg-wave { to { stroke-dashoffset: -200; } }
+.vg-wave { stroke-dasharray: 100 100; animation: vg-wave 3s linear infinite; }
+
+/* Gauge needle sweeping into the red and back */
+@keyframes vg-needle {
+  0%, 10% { transform: rotate(-62deg); }
+  50% { transform: rotate(18deg); }
+  65%, 75% { transform: rotate(52deg); }
+  100% { transform: rotate(-62deg); }
+}
+.vg-needle { transform-origin: 50% 100%; animation: vg-needle 6s ease-in-out infinite; }
+
+@keyframes vg-pulse {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.vg-pulse { animation: vg-pulse 2.4s ease-out infinite; }
+
+@keyframes vg-blink { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.vg-blink { animation: vg-blink 2.6s ease-in-out infinite; }
+
+/* Slow orbit; children counter-rotate to stay upright */
+@keyframes vg-orbit { to { transform: rotate(360deg); } }
+.vg-orbit { animation: vg-orbit 60s linear infinite; }
+.vg-orbit-rev { animation: vg-orbit 60s linear infinite reverse; }
+
+/* Pulses travelling along a horizontal beam */
+@keyframes vg-beam {
+  0% { left: 0%; opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+.vg-beam { animation: vg-beam 1.8s cubic-bezier(0.55, 0, 0.45, 1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vg-ring, .vg-bar, .vg-wave, .vg-needle, .vg-pulse, .vg-blink, .vg-orbit, .vg-orbit-rev, .vg-beam { animation: none !important; }
+  .vg-pop { animation: none; }
+  .vg-reveal { opacity: 1; transform: none; transition: none; }
 }

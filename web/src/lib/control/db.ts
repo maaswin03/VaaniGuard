@@ -15,6 +15,7 @@ import type {
   Location,
   LocationType,
   Position,
+  Incident,
   Report,
   Settings,
   SiteAlert,
@@ -142,6 +143,25 @@ export interface ReportRow {
   point_id: string | null;
   reviewed_at: string | null;
   reviewed_by: string | null;
+}
+
+export interface IncidentRow {
+  id: string;
+  worker_id: string | null;
+  worker_name: string;
+  helmet_id: string;
+  location_id: string;
+  source: Incident["source"];
+  trigger: string;
+  raised_at: string;
+  ack_at: string | null;
+  ack_by: string | null;
+  rescue_at: string | null;
+  rescue_by: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  outcome: Incident["outcome"] | null;
+  note: string;
 }
 
 export const iso = (ms: number) => new Date(ms).toISOString();
@@ -359,6 +379,43 @@ export const fromReport = (r: Report): ReportRow => ({
   reviewed_by: r.reviewedBy ?? null,
 });
 
+export const toIncident = (r: IncidentRow): Incident => ({
+  id: r.id,
+  workerId: r.worker_id ?? "",
+  workerName: r.worker_name,
+  helmetId: r.helmet_id,
+  locationId: r.location_id,
+  source: r.source,
+  trigger: r.trigger,
+  raisedAt: ms(r.raised_at),
+  ackAt: msOpt(r.ack_at),
+  ackBy: r.ack_by ?? undefined,
+  rescueAt: msOpt(r.rescue_at),
+  rescueBy: r.rescue_by ?? undefined,
+  closedAt: msOpt(r.closed_at),
+  closedBy: r.closed_by ?? undefined,
+  outcome: r.outcome ?? undefined,
+  note: r.note,
+});
+export const fromIncident = (i: Incident): IncidentRow => ({
+  id: i.id,
+  worker_id: i.workerId || null,
+  worker_name: i.workerName,
+  helmet_id: i.helmetId,
+  location_id: i.locationId,
+  source: i.source,
+  trigger: i.trigger,
+  raised_at: iso(i.raisedAt),
+  ack_at: i.ackAt ? iso(i.ackAt) : null,
+  ack_by: i.ackBy ?? null,
+  rescue_at: i.rescueAt ? iso(i.rescueAt) : null,
+  rescue_by: i.rescueBy ?? null,
+  closed_at: i.closedAt ? iso(i.closedAt) : null,
+  closed_by: i.closedBy ?? null,
+  outcome: i.outcome ?? null,
+  note: i.note,
+});
+
 export interface Tables {
   settings: SettingsRow[];
   locations: LocationRow[];
@@ -370,6 +427,7 @@ export interface Tables {
   transcript: TranscriptRow[];
   alerts: AlertRow[];
   reports: ReportRow[];
+  incidents: IncidentRow[];
 }
 
 export function toState(t: Tables, fallback: Settings): ControlState {
@@ -386,6 +444,7 @@ export function toState(t: Tables, fallback: Settings): ControlState {
     workers: t.workers.map((w) => toWorker(w, lines[w.id])),
     alerts: t.alerts.map(toAlert),
     reports: t.reports.map(toReport),
+    incidents: t.incidents.map(toIncident),
   };
 }
 
@@ -401,5 +460,6 @@ export function seedRows(s: ControlState): Tables {
     transcript: s.workers.flatMap((w) => w.transcript.map((l) => fromLine(w.id, l))),
     alerts: s.alerts.map(fromAlert),
     reports: s.reports.map(fromReport),
+    incidents: s.incidents.map(fromIncident),
   };
 }
