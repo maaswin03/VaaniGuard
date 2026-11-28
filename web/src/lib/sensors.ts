@@ -73,6 +73,37 @@ export const SENSOR_GROUPS: { id: SensorGroup; title: string; source: string }[]
   { id: "vitals", title: "Worker vitals", source: "Ear-clip pulse oximeter · right ear" },
 ];
 
+export type LimitKey = "lowWarn" | "lowDanger" | "highWarn" | "highDanger";
+export const LIMIT_KEYS: LimitKey[] = ["lowDanger", "lowWarn", "highWarn", "highDanger"];
+export type Thresholds = Partial<Record<SensorId, Partial<Record<LimitKey, number>>>>;
+
+// The site's thresholds (Settings) over the demo defaults. Only limits a sensor already has can be changed,
+// so a one-sided sensor stays one-sided. Cached so the same thresholds give the same array (stable for React).
+const withCache = new Map<string, SensorDef[]>();
+export function sensorsWith(t: Thresholds | null | undefined): SensorDef[] {
+  const key = JSON.stringify(t ?? {});
+  const hit = withCache.get(key);
+  if (hit) return hit;
+  const defs = SENSORS.map((s) => {
+    const o = t?.[s.id];
+    if (!o) return s;
+    const next = { ...s };
+    for (const k of LIMIT_KEYS) if (s[k] !== undefined && typeof o[k] === "number" && Number.isFinite(o[k])) next[k] = o[k];
+    return next;
+  });
+  if (withCache.size > 20) withCache.clear();
+  withCache.set(key, defs);
+  return defs;
+}
+
+// Checks one sensor's limits are in order: low danger < low warning < high warning < high danger.
+export function limitsError(def: SensorDef): string | null {
+  const order = LIMIT_KEYS.map((k) => def[k]).filter((v): v is number => v !== undefined);
+  for (let i = 1; i < order.length; i++) if (!(order[i] > order[i - 1])) return `${def.label}: limits must increase from low danger to high danger.`;
+  for (const v of order) if (v < def.min || v > def.max) return `${def.label}: limits must be between ${def.min} and ${def.max} ${def.unit}.`;
+  return null;
+}
+
 export function classify(def: SensorDef, value: number): Level {
   if (def.highDanger !== undefined && value >= def.highDanger) return "danger";
   if (def.lowDanger !== undefined && value <= def.lowDanger) return "danger";

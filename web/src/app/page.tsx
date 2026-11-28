@@ -18,10 +18,13 @@ export default function Home() {
           <div className="text-sm font-semibold text-zinc-50">Helmet simulator</div>
           <p className="mt-1 text-xs text-zinc-400">The worker&apos;s helmet: mic, speaker, gas sensors, check-ins and SOS.</p>
         </Link>
-        <div className="rounded-2xl border border-white/5 bg-white/[0.015] p-5 opacity-60">
-          <div className="text-sm font-semibold text-zinc-300">Site Control</div>
-          <p className="mt-1 text-xs text-zinc-500">The supervisor dashboard. Coming next.</p>
-        </div>
+        <Link
+          href="/supervisor"
+          className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition-colors hover:border-[#f2b705]/60 hover:bg-white/[0.05]"
+        >
+          <div className="text-sm font-semibold text-zinc-50">Site Control</div>
+          <p className="mt-1 text-xs text-zinc-400">The supervisor&apos;s dashboard: crew status, map, alerts and SOS.</p>
+        </Link>
       </div>
     </main>
   );

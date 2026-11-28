@@ -5,10 +5,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import SensorSlider from "./SensorSlider";
 import {
   classify,
+  isLowSide,
   LEVEL_COLOR,
   LEVEL_LABEL,
   SENSOR_GROUPS,
   SENSORS,
+  sensorsWith,
   worst,
   type Lang,
   type Level,
@@ -17,21 +19,30 @@ import {
   type SensorId,
 } from "@/lib/sensors";
 import { CHECKIN_SHORT, LANGS, PHRASES, warningCaption, type Caption } from "@/lib/i18n";
+import { useHelmetLink, type HelmetLink } from "@/lib/helmetLink";
+import { detectIntent, transcribe, useDeviceRecognizer, useHelmetVoice, useRecorder } from "@/lib/voice";
+import { AUTO_SOS_RULES, autoSos, MISSED_AFTER_SEC, STILL_AFTER_SEC } from "@/lib/rules";
+import { OFFLINE_SAVED, offlineAnswer } from "@/lib/agent/offline";
+import HelmetTag from "./HelmetTag";
+import Select from "@/components/ui/Select";
+import { askFor, cleanDraft, EMPTY_DRAFT, mergeDraft, missingFields, NOT_IN_SOP, readBack, type ReportDraft } from "@/lib/agent/report";
+import type { AgentTurn } from "@/app/api/agent/route";
+
+const MAX_FOLLOW_UPS = 3;
+
+function normaliseLocation(v: string | null) {
+  const m = v?.trim().match(/^([A-Za-z]{2,4})[-\s]?(\d{1,4})$/);
+  return m ? `${m[1].toUpperCase()}-${m[2]}` : null;
+}
+
+function both(text: string): Record<Lang, string> {
+  return { ta: text, hi: text };
+}
 
 const Helmet3D = dynamic(() => import("./Helmet3D"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full items-center justify-center text-sm text-zinc-500">Loading helmet…</div>
-  ),
+  loading: () => <div className="flex h-full items-center justify-center text-sm text-zinc-500">Loading helmet…</div>,
 });
-
-const ASSIGNMENT = {
-  helmetId: "HLM-07",
-  worker: "Murugan K.",
-  crew: "Crew B",
-  supervisor: "Shift in-charge: Priya S.",
-  location: "Manhole MH-14",
-};
 
 interface LogEntry {
   id: number;
@@ -42,7 +53,12 @@ interface LogEntry {
 
 type CheckinPhase = "counting" | "asking";
 
-const CHECKIN_OPTIONS = [30, 60, 120];
+// Short intervals for demos; the site's own interval (Settings in Site Control) is always offered and used by default.
+const DEMO_INTERVALS = [30, 60];
+
+function intervalLabel(sec: number) {
+  return sec >= 120 && sec % 60 === 0 ? `${sec / 60} min` : `${sec}s`;
+}
 
 function now() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -52,15 +68,21 @@ function groupLevel(levels: Record<SensorId, Level>, group: SensorGroup) {
   return worst(...SENSORS.filter((s) => s.group === group).map((s) => levels[s.id]));
 }
 
+function levelsOf(sensors: SensorDef[], readings: Record<SensorId, number>) {
+  return Object.fromEntries(sensors.map((s) => [s.id, classify(s, readings[s.id])])) as Record<SensorId, Level>;
+}
+
 export default function HelmetSimulator() {
-  const [lang, setLang] = useState<Lang>("ta");
+  const [localLang, setLocalLang] = useState<Lang>("ta");
+  const [helmetId, setHelmetId] = useState("HLM-07");
   const [readings, setReadings] = useState<Record<SensorId, number>>(
     () => Object.fromEntries(SENSORS.map((s) => [s.id, s.initial])) as Record<SensorId, number>,
   );
   const [moving, setMoving] = useState(true);
   const [online, setOnline] = useState(true);
-  const [listening, setListening] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  // A report in progress, with everything the worker said for it (kept on the report in their words and in English).
+  const [draft, setDraft] = useState<{ report: ReportDraft; asks: number; said: { local: string[]; en: string[] } } | null>(null);
   const [headlamp, setHeadlamp] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -73,13 +95,47 @@ export default function HelmetSimulator() {
     waiting: 0,
   });
   const [log, setLog] = useState<LogEntry[]>([]);
-  const speakTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const logId = useRef(0);
+  const voiceWarned = useRef(false);
+  const voice = useHelmetVoice();
+  const recorder = useRecorder(() => void finishRecording());
+  const device = useDeviceRecognizer(() => void finishRecording());
+  const speaking = voice.speaking;
+  const listening = recorder.recording || device.listening;
+  const stillSince = useRef<number | null>(null);
+  // Automatic SOS fires once per episode: after it is cancelled or closed, it waits until no rule applies before arming again.
+  const autoArmed = useRef(true);
+  const ticks = useRef(0);
+  const convo = useRef<{ who: "worker" | "helmet"; text: string }[]>([]);
 
-  const levels = Object.fromEntries(SENSORS.map((s) => [s.id, classify(s, readings[s.id])])) as Record<
-    SensorId,
-    Level
-  >;
+  const link = useHelmetLink(
+    helmetId,
+    online,
+    (line) => {
+      speak({ who: "supervisor", local: line.local ? { ta: line.local, hi: line.local } : undefined, en: line.en });
+      addLog(`Supervisor: ${line.en}`);
+    },
+    () => {
+      setSos(false);
+      autoArmed.current = false;
+      speak(PHRASES.sosClosed);
+      addLog("Supervisor closed the SOS incident");
+    },
+  );
+  const lang: Lang = link.worker?.lang ?? localLang;
+  // Adopt the site's check-in interval when the helmet links, and whenever the supervisor changes it.
+  const siteInterval = link.settings?.checkin_interval_sec ?? null;
+  const [adoptedInterval, setAdoptedInterval] = useState<number | null>(null);
+  if (siteInterval !== null && siteInterval !== adoptedInterval) {
+    setAdoptedInterval(siteInterval);
+    setCheckinInterval(siteInterval);
+    if (checkin.phase === "counting") setCheckin({ phase: "counting", remaining: siteInterval, waiting: 0 });
+  }
+  const locationId = link.worker?.location_id ?? "";
+
+  // The site's thresholds from Settings in Site Control (demo defaults until the helmet is linked).
+  const sensors = sensorsWith(link.settings?.thresholds);
+  const levels = levelsOf(sensors, readings);
   const gasLevel = groupLevel(levels, "gas");
   const envLevel = groupLevel(levels, "environment");
   const vitalsLevel = groupLevel(levels, "vitals");
@@ -93,43 +149,89 @@ export default function HelmetSimulator() {
     setLog((l) => [entry, ...l].slice(0, 30));
   }
 
-  function speak(c: Caption, ms = 3800) {
+  // Shows the caption and says it on the helmet speaker (Sarvam voice online, the device voice offline).
+  function speak(c: Caption) {
     setCaption(c);
-    setSpeaking(true);
-    if (speakTimer.current) clearTimeout(speakTimer.current);
-    speakTimer.current = setTimeout(() => setSpeaking(false), ms);
+    void voice.say(c.local?.[lang] ?? c.en, lang, online).then((source) => {
+      if (online && source !== "sarvam" && !voiceWarned.current) {
+        voiceWarned.current = true;
+        addLog(`Sarvam voice unavailable, using the device voice. ${voice.lastError}`.trim(), "warning");
+      }
+    });
   }
-
-  useEffect(
-    () => () => {
-      if (speakTimer.current) clearTimeout(speakTimer.current);
-    },
-    [],
-  );
 
   function setReading(def: SensorDef, value: number) {
     const before = classify(def, readings[def.id]);
     const after = classify(def, value);
-    setReadings((r) => ({ ...r, [def.id]: value }));
+    const next = { ...readings, [def.id]: value };
+    setReadings(next);
     if (after !== before && after !== "safe" && (before === "safe" || after === "danger")) {
-      speak(warningCaption(def, after, value));
+      const c = warningCaption(def, after, value);
+      // A danger reading sends SOS at once (that line includes the warning); otherwise just warn.
+      const sosNow = after === "danger" && !sos && autoArmed.current;
+      if (!sosNow) speak(c);
       addLog(`${def.label} ${LEVEL_LABEL[after].toLowerCase()}: ${value} ${def.unit}`, after);
-    } else if (after === "safe" && before !== "safe") {
-      addLog(`${def.label} back to safe: ${value} ${def.unit}`);
+      link.raiseAlert({
+        level: after,
+        kind: def.group === "vitals" ? "vitals" : "gas",
+        title: `${def.label} ${isLowSide(def, value) ? "below" : "above"} ${after === "danger" ? "danger" : "warning"} level`,
+        detail: `${value} ${def.unit}${locationId ? ` at ${locationId}` : ""}. The helmet warned the worker.`,
+      });
+      if (!sosNow) link.say("helmet", { local: c.local?.[lang], en: c.en });
+      link.patchLive({ baseline: next, readings: next });
+      if (sosNow) {
+        autoArmed.current = false;
+        raiseSos(`${def.label} at danger level (${value} ${def.unit})`, def, value);
+      }
+    } else if (after !== before) {
+      if (after === "safe") addLog(`${def.label} back to safe: ${value} ${def.unit}`);
+      link.patchLive({ baseline: next, readings: next });
     }
   }
 
   const onTick = useEffectEvent(() => {
+    ticks.current += 1;
+    if (ticks.current % 2 === 0) link.publish(readings, moving);
+    if (ticks.current % 15 === 0 && online) {
+      link.patchLive({ baseline: readings, readings, moving, online: true, lastSyncAt: Date.now() });
+      link.heartbeat();
+    }
+
     if (checkin.phase === "counting") {
       if (checkin.remaining <= 1) {
         setCheckin({ phase: "asking", remaining: 0, waiting: 0 });
         speak(PHRASES.checkinAsk);
         addLog(`Check-in asked: ${short.ask}`, "warning");
+        link.say("helmet", { local: PHRASES.checkinAsk.local[lang], en: PHRASES.checkinAsk.en });
       } else {
         setCheckin({ ...checkin, remaining: checkin.remaining - 1 });
       }
     } else {
-      setCheckin({ ...checkin, waiting: checkin.waiting + 1 });
+      const waiting = checkin.waiting + 1;
+      setCheckin({ ...checkin, waiting });
+      if (waiting === MISSED_AFTER_SEC) {
+        addLog(`No reply to check-in for ${MISSED_AFTER_SEC}s, asking again`, "warning");
+        link.raiseAlert({
+          level: "warning",
+          kind: "checkin",
+          title: "Missed check-in",
+          detail: `No reply to “${short.ask}” for ${MISSED_AFTER_SEC} s${locationId ? ` at ${locationId}` : ""}. The helmet asked again.`,
+        });
+        link.patchLive({ checkinMissed: true });
+        if (!sos) {
+          speak(PHRASES.checkinAskAgain);
+          link.say("helmet", { local: PHRASES.checkinAskAgain.local[lang], en: PHRASES.checkinAskAgain.en });
+        }
+      }
+    }
+
+    // Escalation rules run every second on the helmet, with or without a network.
+    const stillFor = stillSince.current === null ? 0 : (Date.now() - stillSince.current) / 1000;
+    const rule = autoSos({ levels, readings, checkinWaiting: checkin.phase === "asking" ? checkin.waiting : 0, stillFor });
+    if (!rule) autoArmed.current = true;
+    else if (!sos && autoArmed.current) {
+      autoArmed.current = false;
+      raiseSos(rule.trigger, rule.sensor ? sensors.find((d) => d.id === rule.sensor) : undefined);
     }
   });
 
@@ -138,12 +240,18 @@ export default function HelmetSimulator() {
     return () => clearInterval(id);
   }, []);
 
-  function respondCheckin() {
+  function respondCheckin(byVoice = false) {
     const wasAsking = checkin.phase === "asking";
     setCheckin({ phase: "counting", remaining: checkinInterval, waiting: 0 });
     if (wasAsking) {
-      setCaption(PHRASES.checkinReply);
-      addLog(`Check-in answered after ${checkin.waiting}s`);
+      addLog(`Check-in answered${byVoice ? " by voice" : ""} after ${checkin.waiting}s`);
+      if (byVoice) {
+        speak(PHRASES.checkinThanks);
+      } else {
+        setCaption(PHRASES.checkinReply);
+        link.say("worker", { local: PHRASES.checkinReply.local[lang], en: PHRASES.checkinReply.en });
+      }
+      link.patchLive({ checkinMissed: false, lastCheckinAt: Date.now() });
     }
   }
 
@@ -152,47 +260,266 @@ export default function HelmetSimulator() {
     setCheckin({ phase: "counting", remaining: sec, waiting: 0 });
   }
 
-  function toggleMic() {
-    if (listening) {
-      setListening(false);
-      setCaption({
-        who: "system",
-        en: "UI preview: speech isn't sent anywhere yet. Sarvam speech-to-text and the agent connect next.",
-      });
+  async function toggleMic() {
+    if (recorder.recording || device.listening) return finishRecording();
+    if (processing) return;
+    if (!online) {
+      // No network: listen on the helmet and answer from the built-in safety answers.
+      if (!device.supported()) {
+        speak(PHRASES.offlineMic);
+        addLog("No network and no on-device recogniser in this browser", "warning");
+        return;
+      }
+      voice.stop();
+      try {
+        device.start(lang);
+        setCaption(PHRASES.offlineListening);
+      } catch (e) {
+        setCaption({ who: "system", en: (e as Error).message });
+      }
       return;
     }
-    if (speakTimer.current) clearTimeout(speakTimer.current);
-    setSpeaking(false);
-    setListening(true);
-    setCaption(PHRASES.listening);
+    voice.stop();
+    try {
+      await recorder.start();
+      setCaption(PHRASES.listening);
+    } catch (e) {
+      const denied = (e as DOMException).name === "NotAllowedError";
+      setCaption({ who: "system", en: denied ? "Microphone access was blocked. Allow it in the browser to talk to the helmet." : "No microphone was found." });
+    }
+  }
+
+  async function finishRecording() {
+    if (device.listening) return finishOffline(await device.stop());
+    const rec = await recorder.stop();
+    if (!rec) return;
+    if (rec.silent) {
+      addLog("Nothing heard: recording was silent", "warning");
+      speak(PHRASES.didntCatch);
+      return;
+    }
+    const audio = rec.audio;
+    setProcessing(true);
+    setCaption({ who: "system", en: "Transcribing…" });
+    try {
+      const t = await transcribe(audio, lang);
+      if (!t.transcript) {
+        speak(PHRASES.didntCatch);
+        return;
+      }
+      const en = t.english || t.transcript;
+      setCaption({ who: "worker", local: { ta: t.transcript, hi: t.transcript }, en });
+      addLog(`Worker said: ${en}`);
+      link.say("worker", { local: t.transcript, en });
+      convo.current = [...convo.current, { who: "worker" as const, text: t.transcript }].slice(-8);
+      // Safety-critical intents are handled on the helmet itself, instantly and without the network.
+      const intent = detectIntent(t);
+      if (intent === "sos" && !sos) return toggleSos();
+      if (intent === "okay" && checkin.phase === "asking") return respondCheckin(true);
+      await runAgent(t.transcript, en);
+    } catch (e) {
+      setCaption({ who: "system", en: (e as Error).message });
+      addLog(`Voice error: ${(e as Error).message}`, "warning");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  // Offline turn: SOS and check-in words first, then the helmet's own safety answers, else queue it for the supervisor.
+  function finishOffline(text: string) {
+    if (!text) {
+      speak(PHRASES.didntCatch);
+      return;
+    }
+    setCaption({ who: "worker", local: both(text), en: "(heard on the helmet, offline)" });
+    addLog(`Worker said (offline): ${text}`);
+    link.say("worker", { local: text, en: `${text} (heard offline on the helmet)` });
+    const intent = detectIntent({ transcript: text, english: "" });
+    if (intent === "sos" && !sos) return toggleSos();
+    if (intent === "okay" && checkin.phase === "asking") return respondCheckin(true);
+    const a = offlineAnswer(text);
+    if (!a) {
+      addLog("No built-in answer; message queued for the supervisor", "warning");
+      helmetSays(OFFLINE_SAVED[lang], OFFLINE_SAVED.en);
+      return;
+    }
+    if (a.urgent) {
+      link.raiseAlert({
+        level: "danger",
+        kind: "incident",
+        title: "Urgent voice message",
+        detail: `${text} (heard offline, topic: ${a.topic})${locationId ? ` at ${locationId}` : ""}`,
+      });
+      addLog("Urgent message queued for the supervisor", "danger");
+    }
+    addLog(`Answered offline from the safety document, section ${a.section}`);
+    speak({ who: "saathi", local: both(a.text[lang]), en: a.text.en });
+    link.say("helmet", { local: a.text[lang], en: `${a.text.en} (SOP ${a.section}, offline answer)` });
+  }
+
+  function helmetSays(local: string, en: string) {
+    speak({ who: "saathi", local: both(local), en });
+    link.say("helmet", { local, en });
+    convo.current = [...convo.current, { who: "helmet" as const, text: local }].slice(-8);
+  }
+
+  async function runAgent(text: string, english: string) {
+    setCaption({ who: "system", en: "Thinking…" });
+    let turn: AgentTurn;
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, english, lang, location: locationId, pending: draft?.report ?? null, history: convo.current.slice(-6) }),
+      });
+      const body = (await res.json()) as AgentTurn & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "The agent failed.");
+      turn = body;
+    } catch (e) {
+      // Without the agent, the message still reaches the supervisor.
+      addLog(`Agent unavailable: ${(e as Error).message}`, "warning");
+      speak(PHRASES.sentToSupervisor);
+      return;
+    }
+
+    if (turn.urgent) {
+      link.raiseAlert({
+        level: "danger",
+        kind: "incident",
+        title: "Urgent voice message",
+        detail: `${english || text}${locationId ? ` (at ${locationId})` : ""}`,
+      });
+      addLog("Urgent message flagged to the supervisor", "danger");
+    }
+
+    if (turn.intent === "report") {
+      const next = {
+        report: cleanDraft(mergeDraft(draft?.report ?? EMPTY_DRAFT, turn.report)),
+        asks: (draft?.asks ?? 0) + 1,
+        said: { local: [...(draft?.said.local ?? []), text], en: [...(draft?.said.en ?? []), english || text] },
+      };
+      const missing = missingFields(next.report);
+      if (missing.length && next.asks <= MAX_FOLLOW_UPS) {
+        setDraft(next);
+        const q = askFor(missing[0]);
+        addLog(`Report in progress, asking for ${missing[0]}`);
+        helmetSays(q[lang], q.en);
+        return;
+      }
+      const loc = normaliseLocation(next.report.location) || locationId || "unknown";
+      const s = link.saveReport({
+        location: loc,
+        report: next.report,
+        saidLocal: next.said.local.join(" · "),
+        saidEn: next.said.en.join(" · "),
+        lang,
+      });
+      setDraft(null);
+      addLog(`Report saved: ${s}`);
+      const rb = readBack(next.report, loc);
+      helmetSays(rb[lang], rb.en);
+      return;
+    }
+
+    setDraft(null);
+    if (turn.intent === "question") {
+      if (!turn.sop_section) {
+        addLog("Question not covered by the safety document; passed to supervisor", "warning");
+        helmetSays(NOT_IN_SOP[lang], NOT_IN_SOP.en);
+        return;
+      }
+      addLog(`Answered from the safety document, section ${turn.sop_section}`);
+      speak({ who: "saathi", local: both(turn.reply_local), en: turn.reply_en });
+      link.say("helmet", { local: turn.reply_local, en: `${turn.reply_en} (SOP ${turn.sop_section})` });
+      convo.current = [...convo.current, { who: "helmet" as const, text: turn.reply_local }].slice(-8);
+      return;
+    }
+    if (turn.intent === "message") {
+      helmetSays(PHRASES.sentToSupervisor.local[lang], PHRASES.sentToSupervisor.en);
+      return;
+    }
+    helmetSays(turn.reply_local, turn.reply_en);
   }
 
   function toggleSos() {
     if (sos) {
       setSos(false);
+      autoArmed.current = false;
       addLog("SOS cancelled by worker");
       setCaption({ who: "system", en: "SOS cancelled." });
+      link.setSos(null);
+      link.raiseAlert({
+        level: "info",
+        kind: "sos",
+        title: "SOS cancelled by worker",
+        detail: "The worker cancelled the SOS from the helmet.",
+      });
       return;
     }
     setSos(true);
     addLog("SOS raised by worker", "danger");
-    speak(PHRASES.sos, 4500);
+    speak(PHRASES.sos);
+    link.setSos({ at: Date.now(), trigger: "SOS raised by the worker" });
+    link.raiseAlert({
+      level: "danger",
+      kind: "sos",
+      title: "SOS raised by worker",
+      detail: `The worker raised SOS${locationId ? ` at ${locationId}` : ""}. Helmet alarm is sounding.`,
+    });
+    link.say("helmet", { local: PHRASES.sos.local[lang], en: PHRASES.sos.en });
+  }
+
+  // Automatic SOS from the escalation rules. A danger reading also says which gas, before the SOS line.
+  function raiseSos(trigger: string, dangerSensor?: SensorDef, dangerValue?: number) {
+    setSos(true);
+    addLog(`Automatic SOS: ${trigger}`, "danger");
+    const warn = dangerSensor ? warningCaption(dangerSensor, "danger", dangerValue ?? readings[dangerSensor.id]) : null;
+    const c: Caption = {
+      who: "saathi",
+      local: {
+        ta: [warn?.local?.ta, PHRASES.autoSos.local.ta].filter(Boolean).join(" "),
+        hi: [warn?.local?.hi, PHRASES.autoSos.local.hi].filter(Boolean).join(" "),
+      },
+      en: [warn?.en, PHRASES.autoSos.en].filter(Boolean).join(" "),
+    };
+    speak(c);
+    link.setSos({ at: Date.now(), trigger: `Automatic: ${trigger}` });
+    link.raiseAlert({
+      level: "danger",
+      kind: "sos",
+      title: "Automatic SOS",
+      detail: `${trigger}${locationId ? ` at ${locationId}` : ""}. Helmet alarm is sounding.`,
+    });
+    link.say("helmet", { local: c.local?.[lang], en: c.en });
   }
 
   function toggleNetwork() {
     const next = !online;
     setOnline(next);
-    addLog(next ? "Network restored" : "Network lost: local safety mode", next ? "safe" : "warning");
+    addLog(
+      next ? `Network restored${link.queued ? `, syncing ${link.queued} queued events` : ""}` : "Network lost: local safety mode",
+      next ? "safe" : "warning",
+    );
   }
 
   function changeLang(next: Lang) {
-    setLang(next);
+    if (link.worker) link.setLang(next);
+    else setLocalLang(next);
     addLog(`Helmet language set to ${LANGS.find((l) => l.id === next)?.name}`);
   }
 
   return (
     <div className="flex h-dvh flex-col bg-[#07090c] text-zinc-200">
-      <Header online={online} onToggleNetwork={toggleNetwork} status={status} lang={lang} onLangChange={changeLang} />
+      <Header
+        online={online}
+        onToggleNetwork={toggleNetwork}
+        status={status}
+        lang={lang}
+        onLangChange={changeLang}
+        link={link}
+        helmetId={helmetId}
+        onHelmetChange={setHelmetId}
+      />
 
       <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
         <section className="relative min-h-[520px] overflow-hidden border-white/5 lg:border-r">
@@ -225,7 +552,8 @@ export default function HelmetSimulator() {
 
           {!online && (
             <div className="absolute left-4 top-[88px] max-w-xs rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200 backdrop-blur">
-              Offline: warnings, check-ins and the SOS alarm keep running on the helmet. Reports queue until the link returns.
+              Offline: warnings, check-ins, automatic SOS and safety answers keep running on the helmet. Events queue until the link returns
+              {link.queued > 0 && ` (${link.queued} queued)`}.
             </div>
           )}
 
@@ -235,8 +563,9 @@ export default function HelmetSimulator() {
               lang={lang}
               speaking={speaking}
               listening={listening}
+              processing={processing}
               onTestSpeaker={() => speak(PHRASES.greeting)}
-              onMic={toggleMic}
+              onMic={() => void toggleMic()}
             />
           </div>
         </section>
@@ -244,11 +573,7 @@ export default function HelmetSimulator() {
         <aside className="min-h-0 space-y-3 overflow-y-auto p-4">
           <Card
             title="Sensors"
-            right={
-              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-zinc-400">
-                Simulated
-              </span>
-            }
+            right={<span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-zinc-400">Simulated</span>}
           >
             <div className="space-y-5">
               {SENSOR_GROUPS.map((g) => {
@@ -262,14 +587,14 @@ export default function HelmetSimulator() {
                       </div>
                       <span className="text-[10px] text-zinc-500">{g.source}</span>
                     </div>
-                    {SENSORS.filter((s) => s.group === g.id).map((def) => (
+                    {sensors.filter((s) => s.group === g.id).map((def) => (
                       <SensorSlider key={def.id} def={def} value={readings[def.id]} onChange={(v) => setReading(def, v)} />
                     ))}
                     {g.id === "vitals" && (
                       <div className="flex items-center justify-between">
                         <div>
                           <div className="text-sm font-semibold text-zinc-100">Movement</div>
-                          <div className="text-[11px] text-zinc-500">Helmet motion sensor</div>
+                          <div className="text-[11px] text-zinc-500">Still for {STILL_AFTER_SEC} s counts as no movement</div>
                         </div>
                         <Segmented
                           value={moving ? "moving" : "still"}
@@ -279,6 +604,8 @@ export default function HelmetSimulator() {
                           ]}
                           onChange={(v) => {
                             setMoving(v === "moving");
+                            stillSince.current = v === "moving" ? null : Date.now();
+                            link.patchLive({ moving: v === "moving" });
                             addLog(v === "moving" ? "Movement detected" : "No movement", v === "moving" ? "safe" : "warning");
                           }}
                         />
@@ -288,8 +615,8 @@ export default function HelmetSimulator() {
                 );
               })}
               <p className="text-[10px] leading-relaxed text-zinc-600">
-                Thresholds are demo defaults, not certified limits. Gas detection stays with the site&apos;s certified
-                monitor, and vitals are for awareness, not diagnosis.
+                Thresholds are demo defaults, not certified limits. Gas detection stays with the site&apos;s certified monitor, and vitals
+                are for awareness, not diagnosis.
               </p>
             </div>
           </Card>
@@ -300,15 +627,20 @@ export default function HelmetSimulator() {
               remaining={checkin.remaining}
               waiting={checkin.waiting}
               interval={checkinInterval}
+              siteInterval={siteInterval}
               ask={short.ask}
               reply={short.reply}
-              onRespond={respondCheckin}
+              onRespond={() => respondCheckin()}
               onIntervalChange={changeInterval}
             />
           </Card>
 
           <Card title="Emergency">
             <SosPanel active={sos} onToggle={toggleSos} />
+          </Card>
+
+          <Card title="Helmet tag">
+            <HelmetTag helmetId={helmetId} />
           </Card>
 
           <Card title="Session log">
@@ -338,13 +670,28 @@ function Header({
   status,
   lang,
   onLangChange,
+  link,
+  helmetId,
+  onHelmetChange,
 }: {
   online: boolean;
   onToggleNetwork: () => void;
   status: Level;
   lang: Lang;
   onLangChange: (l: Lang) => void;
+  link: HelmetLink;
+  helmetId: string;
+  onHelmetChange: (id: string) => void;
 }) {
+  const w = link.worker;
+  const who = w
+    ? `${w.name} · ${w.crew}`
+    : link.status === "unassigned"
+      ? "No worker carries this helmet"
+      : link.status === "connecting"
+        ? "Connecting…"
+        : "Demo worker";
+  const where = w ? (w.location_id ? `${w.location_id} · ${w.position === "standby" ? "standby" : "entry"}` : "Off shift") : null;
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 bg-black/40 px-4 py-2.5">
       <div className="flex items-center gap-3">
@@ -353,37 +700,47 @@ function Header({
           <div className="text-sm font-semibold text-zinc-100">
             VaaniGuard Saathi <span className="font-normal text-zinc-500">· Helmet simulator</span>
           </div>
-          <div className="text-[11px] text-zinc-500">
-            Stands in for the helmet hardware. Sends the same events a real helmet would.
-          </div>
+          <div className="text-[11px] text-zinc-500">Stands in for the helmet hardware. Sends the same events a real helmet would.</div>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         <Chip>
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: LEVEL_COLOR[status] }} />
-          <span className="font-mono text-zinc-100">{ASSIGNMENT.helmetId}</span>
+          {link.helmets.length > 0 ? (
+            <Select
+              aria-label="Helmet"
+              variant="chip"
+              value={helmetId}
+              onChange={onHelmetChange}
+              options={link.helmets.map((h) => ({
+                value: h.id,
+                label: h.id,
+                text: h.holder ? `${h.id} · ${h.holder}` : h.id,
+                hint: h.holder ?? "Not assigned to a worker",
+              }))}
+            />
+          ) : (
+            <span className="font-mono text-zinc-100">{helmetId}</span>
+          )}
         </Chip>
-        <Chip>
-          {ASSIGNMENT.worker} · {ASSIGNMENT.crew}
-        </Chip>
-        <Chip>{ASSIGNMENT.location}</Chip>
-        <Chip>{ASSIGNMENT.supervisor}</Chip>
+        <Chip>{who}</Chip>
+        {where && <Chip>{where}</Chip>}
+        {link.settings && (
+          <Chip>
+            {link.settings.role_title}: {link.settings.supervisor}
+          </Chip>
+        )}
+        <LinkChip link={link} online={online} />
         <div className="flex items-center gap-1.5">
           <span className="text-zinc-500">Language</span>
-          <Segmented
-            value={lang}
-            options={LANGS.map((l) => ({ value: l.id, label: l.label }))}
-            onChange={(v) => onLangChange(v as Lang)}
-          />
+          <Segmented value={lang} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} onChange={(v) => onLangChange(v as Lang)} />
         </div>
         <button
           type="button"
           onClick={onToggleNetwork}
           className={`flex items-center gap-2 rounded-full border px-3 py-1 font-medium transition-colors ${
-            online
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-              : "border-amber-500/50 bg-amber-500/15 text-amber-300"
+            online ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-amber-500/50 bg-amber-500/15 text-amber-300"
           }`}
           aria-pressed={!online}
         >
@@ -392,6 +749,26 @@ function Header({
         </button>
       </div>
     </header>
+  );
+}
+
+function LinkChip({ link, online }: { link: HelmetLink; online: boolean }) {
+  const [label, cls] =
+    link.status === "off"
+      ? ["Site Control: not set up", "text-zinc-500"]
+      : link.status === "error"
+        ? ["Site Control: error", "text-red-300"]
+        : link.status === "linked" && online
+          ? ["Live to Site Control", "text-emerald-300"]
+          : link.status === "linked"
+            ? [`Offline · ${link.queued} queued`, "text-amber-300"]
+            : link.status === "unassigned"
+              ? ["Not assigned in Site Control", "text-amber-300"]
+              : ["Connecting…", "text-zinc-400"];
+  return (
+    <span title={link.error || undefined} className={`rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 ${cls}`}>
+      {label}
+    </span>
   );
 }
 
@@ -444,6 +821,7 @@ function VoiceBar({
   lang,
   speaking,
   listening,
+  processing,
   onTestSpeaker,
   onMic,
 }: {
@@ -451,6 +829,7 @@ function VoiceBar({
   lang: Lang;
   speaking: boolean;
   listening: boolean;
+  processing: boolean;
   onTestSpeaker: () => void;
   onMic: () => void;
 }) {
@@ -464,9 +843,7 @@ function VoiceBar({
         aria-label="Test speaker"
         title="Test speaker"
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors ${
-          speaking
-            ? "border-cyan-400/60 bg-cyan-400/15 text-cyan-300"
-            : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+          speaking ? "border-cyan-400/60 bg-cyan-400/15 text-cyan-300" : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
         }`}
       >
         <SpeakerIcon />
@@ -484,11 +861,13 @@ function VoiceBar({
       <div className="hidden w-[84px] shrink-0 justify-end text-[10px] uppercase tracking-widest sm:flex">
         {listening ? (
           <Waveform color="#f59e0b" label="Listening" />
+        ) : processing ? (
+          <Waveform color="#a1a1aa" label="Working" />
         ) : speaking ? (
           <Waveform color="#22d3ee" label="Speaking" />
         ) : null}
       </div>
-      <MicButton listening={listening} onClick={onMic} lang={lang} />
+      <MicButton listening={listening} busy={processing} onClick={onMic} lang={lang} />
     </div>
   );
 }
@@ -506,19 +885,18 @@ function Waveform({ color, label }: { color: string; label: string }) {
   );
 }
 
-function MicButton({ listening, onClick, lang }: { listening: boolean; onClick: () => void; lang: Lang }) {
+function MicButton({ listening, busy, onClick, lang }: { listening: boolean; busy: boolean; onClick: () => void; lang: Lang }) {
   const langName = LANGS.find((l) => l.id === lang)?.name;
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={busy}
       aria-pressed={listening}
       aria-label={listening ? "Stop listening" : "Start talking"}
       title={listening ? "Tap to stop" : `Tap to talk (${langName} + English)`}
       className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors ${
-        listening
-          ? "border-amber-400/60 bg-amber-400/15 text-amber-300"
-          : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+        listening ? "border-amber-400/60 bg-amber-400/15 text-amber-300" : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
       }`}
     >
       {listening && <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/20" />}
@@ -532,6 +910,7 @@ function CheckinPanel({
   remaining,
   waiting,
   interval,
+  siteInterval,
   ask,
   reply,
   onRespond,
@@ -541,6 +920,7 @@ function CheckinPanel({
   remaining: number;
   waiting: number;
   interval: number;
+  siteInterval: number | null;
   ask: string;
   reply: string;
   onRespond: () => void;
@@ -601,7 +981,9 @@ function CheckinPanel({
           </button>
           <Segmented
             value={String(interval)}
-            options={CHECKIN_OPTIONS.map((s) => ({ value: String(s), label: `${s}s` }))}
+            options={[...new Set([...DEMO_INTERVALS, siteInterval ?? 120])]
+              .sort((a, b) => a - b)
+              .map((s) => ({ value: String(s), label: s === siteInterval ? `${intervalLabel(s)} · site` : intervalLabel(s) }))}
             onChange={(v) => onIntervalChange(Number(v))}
           />
         </div>
@@ -630,20 +1012,22 @@ function SosPanel({ active, onToggle }: { active: boolean; onToggle: () => void 
         {active ? (
           <>
             <p className="text-sm font-semibold text-red-300">SOS active</p>
-            <p className="text-xs text-zinc-400">Local alarm sounding. The supervisor link connects in a later step.</p>
-            <button
-              type="button"
-              onClick={onToggle}
-              className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/15"
-            >
+            <p className="text-xs text-zinc-400">Local alarm sounding. Site Control has the SOS, location, readings and recent conversation.</p>
+            <button type="button" onClick={onToggle} className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/15">
               Cancel SOS
             </button>
           </>
         ) : (
-          <p className="text-xs text-zinc-400">
-            Press, or say <span className="text-zinc-200">“SOS”</span>. Automatic SOS (danger reading, or a warning plus
-            a missed check-in or no movement) comes with the rules step.
-          </p>
+          <div className="space-y-1.5 text-xs text-zinc-400">
+            <p>
+              Press, or say <span className="text-zinc-200">“SOS”</span>. The helmet also sends it on its own when:
+            </p>
+            <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-zinc-500">
+              {AUTO_SOS_RULES.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
     </div>
@@ -692,7 +1076,17 @@ function Card({ title, right, children }: { title: string; right?: React.ReactNo
 
 function MicIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <rect x="9" y="2" width="6" height="12" rx="3" />
       <path d="M5 10a7 7 0 0 0 14 0" />
       <path d="M12 17v5" />
@@ -702,7 +1096,17 @@ function MicIcon() {
 
 function SpeakerIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <path d="M11 5 6 9H2v6h4l5 4V5z" />
       <path d="M15.5 8.5a5 5 0 0 1 0 7" />
       <path d="M19 5a10 10 0 0 1 0 14" />
