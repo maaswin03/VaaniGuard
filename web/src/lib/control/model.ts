@@ -219,13 +219,25 @@ export interface ControlState {
 }
 
 export const ROLE_TITLES = ["Shift in-charge", "Entry attendant", "Site supervisor"];
-export const LANG_NAME: Record<Lang, string> = { ta: "Tamil", hi: "Hindi" };
+export const LANG_NAME: Record<Lang, string> = { ta: "Tamil", hi: "Hindi", kn: "Kannada", te: "Telugu" };
 
 export const QUICK_REPLIES: Record<Lang | "en", string>[] = [
-  { en: "Come up now.", ta: "உடனே மேலே வாருங்கள்.", hi: "तुरंत ऊपर आइए।" },
-  { en: "Stay where you are. Help is coming.", ta: "அங்கேயே இருங்கள். உதவி வருகிறது.", hi: "वहीं रुकिए। मदद आ रही है।" },
-  { en: "Stop work and ventilate.", ta: "வேலையை நிறுத்தி காற்றோட்டம் செய்யுங்கள்.", hi: "काम रोकिए और हवा आने दीजिए।" },
-  { en: "Report received, thank you.", ta: "பதிவு கிடைத்தது, நன்றி.", hi: "रिपोर्ट मिल गई, धन्यवाद।" },
+  { en: "Come up now.", ta: "உடனே மேலே வாருங்கள்.", hi: "तुरंत ऊपर आइए।", kn: "ತಕ್ಷಣ ಮೇಲೆ ಬನ್ನಿ.", te: "వెంటనే పైకి రండి." },
+  {
+    en: "Stay where you are. Help is coming.",
+    ta: "அங்கேயே இருங்கள். உதவி வருகிறது.",
+    hi: "वहीं रुकिए। मदद आ रही है।",
+    kn: "ಅಲ್ಲೇ ಇರಿ. ಸಹಾಯ ಬರ್ತಿದೆ.",
+    te: "అక్కడే ఉండండి. సహాయం వస్తోంది.",
+  },
+  {
+    en: "Stop work and ventilate.",
+    ta: "வேலையை நிறுத்தி காற்றோட்டம் செய்யுங்கள்.",
+    hi: "काम रोकिए और हवा आने दीजिए।",
+    kn: "ಕೆಲಸ ನಿಲ್ಲಿಸಿ, ಗಾಳಿ ಬರಲು ಬಿಡಿ.",
+    te: "పని ఆపి, గాలి రానివ్వండి.",
+  },
+  { en: "Report received, thank you.", ta: "பதிவு கிடைத்தது, நன்றி.", hi: "रिपोर्ट मिल गई, धन्यवाद।", kn: "Report ಸಿಕ್ಕಿದೆ, ಧನ್ಯವಾದ.", te: "Report అందింది, ధన్యవాదాలు." },
 ];
 
 export const S = 1000;

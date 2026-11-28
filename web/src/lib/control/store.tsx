@@ -2,6 +2,7 @@
 
 import type { PostgrestError } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState } from "react";
+import { PHRASES } from "../i18n";
 import {
   limitsError,
   sensorsWith,
@@ -1574,6 +1575,8 @@ export function ControlProvider({ children }: { children: React.ReactNode }) {
       const say: Record<Lang, string> = {
         ta: `அவசரம்: ${locationId}-ல் உள்ள அனைவரும் உடனே வெளியே வாருங்கள். ${reason}.`,
         hi: `आपातकाल: ${locationId} पर सभी लोग तुरंत बाहर आइए। ${reason}.`,
+        kn: `ತುರ್ತು: ${locationId}-ನಲ್ಲಿರುವ ಎಲ್ಲರೂ ತಕ್ಷಣ ಹೊರಗೆ ಬನ್ನಿ. ${reason}.`,
+        te: `అత్యవసరం: ${locationId} వద్ద ఉన్నవారందరూ వెంటనే బయటకు రండి. ${reason}.`,
       };
       return write(
         [
@@ -1766,12 +1769,13 @@ export function ControlProvider({ children }: { children: React.ReactNode }) {
       const target = candidates.find((w) => w.id === "W-103") ?? candidates[0];
       if (!target) return null;
       const t = Date.now();
-      const ask =
-        target.lang === "hi" ? "ठीक हो? जवाब दीजिए।" : "ஓகேவா? பதில் சொல்லுங்கள்.";
-      const sending =
-        target.lang === "hi"
-          ? "जवाब नहीं मिला। SOS भेजा जा रहा है।"
-          : "பதில் இல்லை. SOS அனுப்பப்படுகிறது.";
+      const ask = PHRASES.checkinAsk.local[target.lang];
+      const sending = {
+        ta: "பதில் இல்லை. SOS அனுப்பப்படுகிறது.",
+        hi: "जवाब नहीं मिला। SOS भेजा जा रहा है।",
+        kn: "ಉತ್ತರ ಬಂದಿಲ್ಲ. SOS ಕಳಿಸ್ತಿದ್ದೀನಿ.",
+        te: "జవాబు రాలేదు. SOS పంపుతున్నాను.",
+      }[target.lang];
       const baseline = { ...target.live.baseline, ch4: 14, hr: 128, spo2: 93 };
       const loc = target.assignment!.locationId;
       const lines = [
@@ -1892,28 +1896,13 @@ function StatusScreen({ status, error }: { status: Status; error: string }) {
         {status === "unconfigured" && (
           <>
             <h1 className="text-base font-semibold text-zinc-100">
-              Connect Site Control to Supabase
+              Site database not connected
             </h1>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-zinc-400">
-              <li>Create a project at supabase.com.</li>
-              <li>
-                Run{" "}
-                <code className="text-zinc-200">
-                  web/supabase/schema.sql
-                </code>{" "}
-                in its SQL editor.
-              </li>
-              <li>
-                Add{" "}
-                <code className="text-zinc-200">NEXT_PUBLIC_SUPABASE_URL</code>{" "}
-                and{" "}
-                <code className="text-zinc-200">
-                  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-                </code>{" "}
-                to <code className="text-zinc-200">web/.env.local</code>.
-              </li>
-              <li>Restart the dev server. Sample data loads on first visit.</li>
-            </ol>
+            <p className="mt-2 text-sm text-zinc-400">
+              The Supabase URL and publishable key are not set in this build,
+              so Site Control has no data to show. The helmet simulator works on
+              its own.
+            </p>
           </>
         )}
         {status === "error" && (
@@ -1923,8 +1912,7 @@ function StatusScreen({ status, error }: { status: Status; error: string }) {
             </h1>
             <p className="mt-2 text-sm text-zinc-400">{error}</p>
             <p className="mt-2 text-xs text-zinc-500">
-              Check that web/supabase/schema.sql has been run and the keys in
-              web/.env.local are correct.
+              The site database didn&apos;t respond. Refresh the page to try again.
             </p>
           </>
         )}

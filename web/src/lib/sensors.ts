@@ -1,6 +1,6 @@
 export type Level = "safe" | "warning" | "danger";
 
-export type Lang = "ta" | "hi";
+export type Lang = "ta" | "hi" | "kn" | "te";
 
 export type SensorId = "h2s" | "ch4" | "co" | "o2" | "temp" | "humidity" | "hr" | "spo2";
 
@@ -27,42 +27,42 @@ export interface SensorDef {
 export const SENSORS: SensorDef[] = [
   {
     id: "h2s", group: "gas", label: "H₂S", name: "Hydrogen sulphide",
-    names: { ta: "ஹைட்ரஜன் சல்பைடு", hi: "हाइड्रोजन सल्फाइड" },
+    names: { ta: "ஹைட்ரஜன் சல்பைடு", hi: "हाइड्रोजन सल्फाइड", kn: "ಹೈಡ್ರೋಜನ್ ಸಲ್ಫೈಡ್", te: "హైడ్రోజన్ సల్ఫైడ్" },
     unit: "ppm", min: 0, max: 50, step: 0.5, initial: 1, highWarn: 10, highDanger: 15,
   },
   {
     id: "ch4", group: "gas", label: "CH₄", name: "Methane",
-    names: { ta: "மீத்தேன்", hi: "मीथेन" },
+    names: { ta: "மீத்தேன்", hi: "मीथेन", kn: "ಮೀಥೇನ್", te: "మీథేన్" },
     unit: "%LEL", min: 0, max: 60, step: 1, initial: 2, highWarn: 10, highDanger: 20,
   },
   {
     id: "co", group: "gas", label: "CO", name: "Carbon monoxide",
-    names: { ta: "கார்பன் மோனாக்சைடு", hi: "कार्बन मोनोऑक्साइड" },
+    names: { ta: "கார்பன் மோனாக்சைடு", hi: "कार्बन मोनोऑक्साइड", kn: "ಕಾರ್ಬನ್ ಮಾನಾಕ್ಸೈಡ್", te: "కార్బన్ మోనాక్సైడ్" },
     unit: "ppm", min: 0, max: 300, step: 1, initial: 4, highWarn: 35, highDanger: 200,
   },
   {
     id: "o2", group: "gas", label: "O₂", name: "Oxygen",
-    names: { ta: "ஆக்சிஜன்", hi: "ऑक्सीजन" },
+    names: { ta: "ஆக்சிஜன்", hi: "ऑक्सीजन", kn: "ಆಮ್ಲಜನಕ", te: "ఆక్సిజన్" },
     unit: "%vol", min: 15, max: 25, step: 0.1, initial: 20.9, lowWarn: 19.5, lowDanger: 18, highWarn: 23.5,
   },
   {
     id: "temp", group: "environment", label: "Temp", name: "Temperature",
-    names: { ta: "வெப்பநிலை", hi: "तापमान" },
+    names: { ta: "வெப்பநிலை", hi: "तापमान", kn: "ತಾಪಮಾನ", te: "ఉష్ణోగ్రత" },
     unit: "°C", min: 20, max: 55, step: 0.5, initial: 31, highWarn: 40, highDanger: 47,
   },
   {
     id: "humidity", group: "environment", label: "RH", name: "Humidity",
-    names: { ta: "ஈரப்பதம்", hi: "नमी" },
+    names: { ta: "ஈரப்பதம்", hi: "नमी", kn: "ತೇವಾಂಶ", te: "తేమ" },
     unit: "%RH", min: 20, max: 100, step: 1, initial: 72, highWarn: 85, highDanger: 95,
   },
   {
     id: "hr", group: "vitals", label: "HR", name: "Heart rate",
-    names: { ta: "இதயத் துடிப்பு", hi: "दिल की धड़कन" },
+    names: { ta: "இதயத் துடிப்பு", hi: "दिल की धड़कन", kn: "ಹೃದಯ ಬಡಿತ", te: "గుండె వేగం" },
     unit: "bpm", min: 30, max: 200, step: 1, initial: 84, lowDanger: 40, lowWarn: 50, highWarn: 120, highDanger: 150,
   },
   {
     id: "spo2", group: "vitals", label: "SpO₂", name: "Blood oxygen",
-    names: { ta: "இரத்த ஆக்சிஜன்", hi: "रक्त ऑक्सीजन" },
+    names: { ta: "இரத்த ஆக்சிஜன்", hi: "रक्त ऑक्सीजन", kn: "ರಕ್ತದ ಆಮ್ಲಜನಕ", te: "రక్తంలో ఆక్సిజన్" },
     unit: "%", min: 80, max: 100, step: 1, initial: 98, lowWarn: 94, lowDanger: 90,
   },
 ];

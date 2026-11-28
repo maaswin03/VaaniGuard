@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const lang = body?.lang;
   if (!text) return Response.json({ error: "Nothing to say." }, { status: 400 });
   if (text.length > MAX_CHARS) return Response.json({ error: `Keep spoken text under ${MAX_CHARS} characters.` }, { status: 413 });
-  if (!isVoiceLang(lang)) return Response.json({ error: "Language must be ta or hi." }, { status: 400 });
+  if (!isVoiceLang(lang)) return Response.json({ error: "Language must be ta, hi, kn or te." }, { status: 400 });
 
   const cacheKey = `${lang}:${text}`;
   try {

@@ -58,7 +58,7 @@ create table public.workers (
   name text not null,
   phone text not null default '',
   crew text not null default '',
-  lang text not null check (lang in ('ta', 'hi')),
+  lang text not null check (lang in ('ta', 'hi', 'kn', 'te')),
   training_valid_until date not null,
   -- unique: a helmet is carried by at most one worker
   helmet_id text unique references public.helmets (id) on update cascade,
@@ -193,7 +193,7 @@ alter table public.reports
   add column if not exists leak boolean,
   add column if not exists said_local text,
   add column if not exists said_en text,
-  add column if not exists lang text check (lang in ('ta', 'hi'));
+  add column if not exists lang text check (lang in ('ta', 'hi', 'kn', 'te'));
 
 -- Site safety thresholds edited in Settings, per sensor: {"h2s": {"highWarn": 10, "highDanger": 15}, ...}.
 -- Empty means the built-in demo values.

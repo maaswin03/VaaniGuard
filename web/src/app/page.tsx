@@ -33,6 +33,12 @@ export default function Home() {
             Languages
           </a>
           <Link
+            href="/hardware"
+            className="hidden rounded-full px-4 py-1.5 text-zinc-400 hover:text-zinc-100 md:block"
+          >
+            Hardware
+          </Link>
+          <Link
             href="/supervisor"
             className="hidden whitespace-nowrap rounded-full px-4 py-1.5 text-zinc-300 hover:text-zinc-50 sm:block"
           >
@@ -127,7 +133,7 @@ export default function Home() {
 
           <ul className="mx-auto flex max-w-3xl flex-wrap justify-center gap-x-8 gap-y-2 pb-10 text-sm text-zinc-500">
             {[
-              "Tamil & Hindi, mixed with English",
+              "Tamil, Hindi, Kannada & Telugu",
               "Works with no signal",
               "SOS in under a second",
             ].map((t) => (
@@ -264,6 +270,73 @@ export default function Home() {
         </div>
       </section>
 
+      {/* ================= The real helmet ================= */}
+      <section className="relative mx-auto max-w-7xl px-6 pb-28 sm:pb-36">
+        <Reveal>
+          <Link
+            href="/hardware"
+            className="group relative grid items-center gap-10 overflow-hidden rounded-[36px] border border-white/[0.08] bg-[#08090c] p-8 transition-colors hover:border-white/20 sm:p-12 lg:grid-cols-[1fr_1.1fr]"
+          >
+            <div
+              className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full blur-3xl"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(242,183,5,0.18), transparent 65%)",
+              }}
+            />
+            <div className="relative">
+              <p className="text-sm font-medium" style={{ color: YELLOW }}>
+                The real helmet
+              </p>
+              <h2 className="mt-3 text-4xl font-semibold tracking-[-0.03em] text-zinc-50 sm:text-5xl">
+                How it works,{" "}
+                <span className="text-zinc-600">from nine metres down.</span>
+              </h2>
+              <p className="mt-5 max-w-md leading-relaxed">
+                The parts inside it, how it reaches the surface, and why a dead
+                network never silences a warning.
+              </p>
+              <span className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-zinc-100">
+                See the hardware design
+                <span className="transition-transform group-hover:translate-x-1">
+                  →
+                </span>
+              </span>
+            </div>
+            <ol
+              className="relative space-y-2.5"
+              aria-label="Communication layers"
+            >
+              {[
+                ["On the helmet", "Rules, alarm, offline answers", "#22c55e"],
+                [
+                  "Radio to the surface",
+                  "Down the shaft, to a relay",
+                  "#f2b705",
+                ],
+                ["Mobile data", "From the relay to the cloud", "#38bdf8"],
+                ["Site Control", "Every supervisor's screen", "#a78bfa"],
+              ].map(([name, text, tone], i) => (
+                <li
+                  key={name}
+                  className="flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-5 py-4"
+                  style={{ marginLeft: `${i * 14}px` }}
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ background: tone, boxShadow: `0 0 12px ${tone}` }}
+                  />
+                  <span className="font-medium text-zinc-100">{name}</span>
+                  <span className="ml-auto text-right text-sm text-zinc-500">
+                    {text}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Link>
+        </Reveal>
+      </section>
+
       {/* ================= Final call ================= */}
       <section className="relative mx-auto max-w-7xl px-6 pb-28">
         <Reveal>
@@ -277,7 +350,8 @@ export default function Home() {
                 Put it on.
               </h2>
               <p className="mx-auto mt-5 max-w-md text-lg text-zinc-300">
-                Say something in Tamil or Hindi, and watch Site Control react.
+                Say something in Tamil, Hindi, Kannada or Telugu, and watch Site
+                Control react.
               </p>
               <div className="mt-10 flex flex-wrap justify-center gap-3">
                 <Link

@@ -177,7 +177,7 @@ function ReportRow({
           </div>
         )}
       </td>
-      {/* The table cells default to no-wrap; this one must wrap long Tamil and Hindi sentences. */}
+      {/* The table cells default to no-wrap; this one must wrap long sentences in Indian scripts. */}
       <td className={cx(table.td, "w-full min-w-80 align-top !whitespace-normal")}>
         {hasFields ? (
           <div className="flex flex-wrap items-center gap-1.5">

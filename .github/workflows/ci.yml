@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lint, type-check, test, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    name: Docker image starts with no keys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start with docker compose
+        run: docker compose up -d --build
+      - name: Wait until healthy
+        run: |
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' vaaniguard-web-1)" = healthy ] && break
+            sleep 3
+          done
+          docker inspect -f '{{.State.Health.Status}}' vaaniguard-web-1 | grep -qx healthy
+      - name: Main pages answer
+        run: |
+          for path in / /helmet /supervisor /hardware /api/health; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:4480$path")
+            echo "$path $code"
+            [ "$code" = 200 ]
+          done
+          curl -s http://localhost:4480/api/health
+      - if: failure()
+        run: docker compose logs

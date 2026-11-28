@@ -109,7 +109,7 @@ export function useRecorder(onAutoStop: () => void) {
   return { recording, start, stop };
 }
 
-const LOCALE: Record<Lang, string> = { ta: "ta-IN", hi: "hi-IN" };
+const LOCALE: Record<Lang, string> = { ta: "ta-IN", hi: "hi-IN", kn: "kn-IN", te: "te-IN" };
 
 interface Recognition {
   lang: string;
@@ -273,8 +273,8 @@ export function useHelmetVoice() {
   return { speaking, lastError, say, stop };
 }
 
-const SOS_WORDS = [/\bsos\b/i, /\bhelp\b/i, /\bemergency\b/i, /save me/i, /எஸ்\s?ஓ\s?எஸ்/, /காப்பா(த்|ற்)து/, /உதவி/, /एस\s?ओ\s?एस/, /बचाओ/, /मदद/];
-const OK_WORDS = [/\bok(ay)?\b/i, /\bfine\b/i, /\byes\b/i, /\ball good\b/i, /ஓகே/, /சரி/, /நல்லா/, /ஆமா/, /ठीक/, /हाँ|हां/, /ओके/];
+const SOS_WORDS = [/\bsos\b/i, /\bhelp\b/i, /\bemergency\b/i, /save me/i, /எஸ்\s?ஓ\s?எஸ்/, /காப்பா(த்|ற்)து/, /உதவி/, /एस\s?ओ\s?एस/, /बचाओ/, /मदद/, /ಎಸ್\s?ಓ\s?ಎಸ್/, /ಕಾಪಾಡಿ/, /ಸಹಾಯ/, /ಉಳಿಸಿ/, /ఎస్\s?ఓ\s?ఎస్/, /కాపాడండి/, /సహాయం/, /రక్షించండి/];
+const OK_WORDS = [/\bok(ay)?\b/i, /\bfine\b/i, /\byes\b/i, /\ball good\b/i, /ஓகே/, /சரி/, /நல்லா/, /ஆமா/, /ठीक/, /हाँ|हां/, /ओके/, /ಸರಿ/, /ಚೆನ್ನಾಗಿ/, /ಹೌದು/, /ಓಕೆ/, /బాగున్నా|బాగానే/, /సరే/, /అవును/, /ఓకే/];
 
 // Rule-based intents the helmet handles itself; everything else goes to the supervisor (and later the agent).
 export function detectIntent(t: Transcription): "sos" | "okay" | null {

@@ -218,8 +218,17 @@ body {
 }
 .vg-beam { animation: vg-beam 1.8s cubic-bezier(0.55, 0, 0.45, 1) infinite; }
 
+/* A dot travelling down a vertical connector */
+@keyframes vg-drop {
+  0% { top: 0%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
+}
+.vg-drop { animation: vg-drop 2.2s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
-  .vg-ring, .vg-bar, .vg-wave, .vg-needle, .vg-pulse, .vg-blink, .vg-orbit, .vg-orbit-rev, .vg-beam { animation: none !important; }
+  .vg-ring, .vg-bar, .vg-wave, .vg-needle, .vg-pulse, .vg-blink, .vg-orbit, .vg-orbit-rev, .vg-beam, .vg-drop { animation: none !important; }
   .vg-pop { animation: none; }
   .vg-reveal { opacity: 1; transform: none; transition: none; }
 }

@@ -54,12 +54,13 @@ For "question": answer ONLY from the SAFETY DOCUMENT below. Put the section numb
 
 For "message" and "smalltalk": sop_section is null; reply briefly.
 
-reply_local: one or two short, calm sentences in the worker's language (Tamil or Hindi as given), mixing in common English words the way workers speak (for example joint, leak, supervisor, SOS). No lists, no markdown, no section numbers read out. reply_en: the same reply in plain English.
+reply_local: one or two short, calm sentences in the worker's language (Tamil, Hindi, Kannada or Telugu, as given), mixing in common English words the way workers speak (for example joint, leak, supervisor, SOS). No lists, no markdown, no section numbers read out. reply_en: the same reply in plain English.
 
 SAFETY DOCUMENT:
 ${SOP_TEXT}`;
 
 const MAX_TEXT = 600;
+const LANGUAGE_NAME = { ta: "Tamil", hi: "Hindi", kn: "Kannada", te: "Telugu" } as const;
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
   const english = typeof body?.english === "string" ? body.english.trim().slice(0, MAX_TEXT) : "";
   const lang = body?.lang;
   if (!text) return Response.json({ error: "Nothing to process." }, { status: 400 });
-  if (!isVoiceLang(lang)) return Response.json({ error: "Language must be ta or hi." }, { status: 400 });
+  if (!isVoiceLang(lang)) return Response.json({ error: "Language must be ta, hi, kn or te." }, { status: 400 });
   const location = typeof body?.location === "string" ? body.location.slice(0, 20) : "";
   const asked = ["defect", "joint", "size", "leak"].includes(body?.asked as string) ? (body?.asked as string) : null;
   const pending = body?.pending && typeof body.pending === "object" ? JSON.stringify(body.pending).slice(0, 400) : "none";
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
     {
       role: "user",
       content: [
-        `Worker language: ${lang === "ta" ? "Tamil" : "Hindi"}. Worker is at: ${location || "unknown"}.`,
+        `Worker language: ${LANGUAGE_NAME[lang]}. Worker is at: ${location || "unknown"}.`,
         `Report in progress: ${pending}.`,
         asked ? `The helmet just asked the worker for the report's ${asked}; this is probably the answer.` : "",
         history ? `Recent conversation:\n${history}` : "",

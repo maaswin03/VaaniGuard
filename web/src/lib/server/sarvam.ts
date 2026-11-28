@@ -2,11 +2,11 @@
 
 const BASE = "https://api.sarvam.ai";
 
-export const VOICE_LANGS = { ta: "ta-IN", hi: "hi-IN" } as const;
+export const VOICE_LANGS = { ta: "ta-IN", hi: "hi-IN", kn: "kn-IN", te: "te-IN" } as const;
 export type VoiceLang = keyof typeof VOICE_LANGS;
 
 export function isVoiceLang(v: unknown): v is VoiceLang {
-  return v === "ta" || v === "hi";
+  return v === "ta" || v === "hi" || v === "kn" || v === "te";
 }
 
 export class SarvamError extends Error {
@@ -20,7 +20,7 @@ export class SarvamError extends Error {
 
 function key() {
   const k = process.env.SARVAM_API_KEY;
-  if (!k) throw new SarvamError("Voice is not set up: add SARVAM_API_KEY to web/.env.local and restart the server.", 503);
+  if (!k) throw new SarvamError("Voice is not set up: SARVAM_API_KEY is not set.", 503);
   return k;
 }
 

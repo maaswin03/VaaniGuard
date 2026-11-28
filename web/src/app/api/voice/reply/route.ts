@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (!audio.type.startsWith("audio/") && !audio.type.startsWith("video/")) {
     return Response.json({ error: "Unsupported audio format." }, { status: 415 });
   }
-  if (!isVoiceLang(lang)) return Response.json({ error: "Worker language must be ta or hi." }, { status: 400 });
+  if (!isVoiceLang(lang)) return Response.json({ error: "Worker language must be ta, hi, kn or te." }, { status: 400 });
 
   try {
     const clean = await normaliseAudio(audio);

@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { ago, isPast } from "@/lib/control/model";
 import { useControl } from "@/lib/control/store";
 import { Val } from "../readings";
 import { Button, Card, Empty, PageHeader, Stat, StatusBadge, table, Tag } from "../ui";
 
 export default function OverviewView() {
-  const { state, now, levels, ackAlert, helmetHolder } = useControl();
+  const { state, now, levels, ackAlert, helmetHolder, resetDemo } = useControl();
   const router = useRouter();
+  const [seeding, setSeeding] = useState(false);
+  const [seedError, setSeedError] = useState("");
+  const emptySite = !state.workers.length && !state.helmets.length && !state.locations.length;
   const onShift = state.workers.filter((w) => w.assignment && w.helmetId);
   const inside = onShift.filter((w) => w.assignment?.position === "entry");
   const occupied = new Set(onShift.map((w) => w.assignment!.locationId)).size;
@@ -24,6 +28,35 @@ export default function OverviewView() {
   return (
     <>
       <PageHeader title="Overview" description={`${onShift.length} workers on shift across ${occupied} locations.`} />
+
+      {emptySite && (
+        <Card className="mb-5 border-[#f2b705]/30" title="This site has no data yet">
+          <p className="text-sm text-zinc-400">
+            Load a sample site to see Site Control working: manholes in Chennai on a live map, a crew on shift with
+            helmets, and reports from the field. Or start from scratch by adding locations, helmets and workers.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              disabled={seeding}
+              onClick={() => {
+                setSeeding(true);
+                setSeedError("");
+                void resetDemo(true).then((r) => {
+                  setSeeding(false);
+                  if (!r.ok) setSeedError(r.error);
+                });
+              }}
+            >
+              {seeding ? "Loading…" : "Load sample site"}
+            </Button>
+            <Button variant="ghost" onClick={() => router.push("/supervisor/locations")}>
+              Add a location
+            </Button>
+          </div>
+          {seedError && <p className="mt-2 text-xs text-red-400">{seedError}</p>}
+        </Card>
+      )}
 
       {sos.length > 0 && (
         <Card className="mb-5 border-red-500/40" title={<span className="text-red-400">Active incidents</span>} flush>

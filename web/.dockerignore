@@ -1,0 +1,17 @@
+# Only the source goes into the build. Never send keys, local builds or installed packages.
+.env*
+!.env.example
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+next-env.d.ts
+public/maplibre-gl-worker.mjs
+npm-debug.log*
+.DS_Store
+.git
+.vscode
+.idea
+Dockerfile
+.dockerignore

@@ -9,7 +9,7 @@ export const supabaseConfigured = Boolean(url && key);
 let client: SupabaseClient | null = null;
 
 export function supabase(): SupabaseClient {
-  if (!url || !key) throw new Error("Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and the publishable key in .env.local.");
+  if (!url || !key) throw new Error("Supabase is not configured: NEXT_PUBLIC_SUPABASE_URL or the publishable key is not set.");
   client ??= createClient(url, key, { realtime: { params: { eventsPerSecond: 20 } } });
   return client;
 }

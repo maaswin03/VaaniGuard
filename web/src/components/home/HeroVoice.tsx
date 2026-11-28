@@ -25,7 +25,7 @@ interface Crew {
   label: string;
 }
 
-// One short scene, in Tamil and then in Hindi: a voice report, a gas warning, an automatic SOS and the supervisor's reply.
+// One short scene, in Tamil, Hindi, Kannada and Telugu in turn: a voice report, a gas warning, an automatic SOS and the supervisor's reply.
 const SCRIPT: Beat[] = [
   {
     ms: 3400,
@@ -34,6 +34,8 @@ const SCRIPT: Beat[] = [
     text: {
       ta: "ஜாயிண்ட் 2-ல crack இருக்கு, leak ஆகுது.",
       hi: "Joint 2 में crack है, पानी रिस रहा है।",
+      kn: "ಜಾಯಿಂಟ್ 2-ನಲ್ಲಿ crack ಇದೆ, leak ಆಗ್ತಿದೆ.",
+      te: "జాయింట్ 2 దగ్గర crack ఉంది, leak అవుతోంది.",
     },
     en: "There's a crack at joint 2, it's leaking.",
   },
@@ -44,6 +46,8 @@ const SCRIPT: Beat[] = [
     text: {
       ta: "எவ்வளவு பெரியது? சுமார் எத்தனை cm?",
       hi: "कितना बड़ा है? लगभग कितने cm?",
+      kn: "ಎಷ್ಟು ದೊಡ್ಡದು? ಸುಮಾರು ಎಷ್ಟು cm?",
+      te: "ఎంత పెద్దది? సుమారు ఎన్ని cm?",
     },
     en: "How big is it, roughly in cm?",
   },
@@ -51,7 +55,7 @@ const SCRIPT: Beat[] = [
     ms: 2300,
     who: "worker",
     mood: "listening",
-    text: { ta: "பத்து சென்டிமீட்டர்.", hi: "दस सेंटीमीटर।" },
+    text: { ta: "பத்து சென்டிமீட்டர்.", hi: "दस सेंटीमीटर।", kn: "ಹತ್ತು ಸೆಂಟಿಮೀಟರ್.", te: "పది సెంటీమీటర్లు." },
     en: "Ten centimetres.",
   },
   {
@@ -61,6 +65,8 @@ const SCRIPT: Beat[] = [
     text: {
       ta: "பதிவு செய்தேன். Supervisor-க்கு அனுப்பினேன்.",
       hi: "रिपोर्ट सेव की, supervisor को भेज दी।",
+      kn: "ದಾಖಲಿಸಿದ್ದೀನಿ. Supervisor-ಗೆ ಕಳಿಸಿದ್ದೀನಿ.",
+      te: "రిపోర్ట్ సేవ్ చేశాను. Supervisor‌కి పంపాను.",
     },
     en: "Report saved and sent to the supervisor.",
     toast: { tone: "info", text: (c) => `New report · ${c.at} · Joint 2` },
@@ -72,6 +78,8 @@ const SCRIPT: Beat[] = [
     text: {
       ta: "எச்சரிக்கை: H₂S அளவு அதிகரிக்கிறது.",
       hi: "चेतावनी: H₂S का स्तर बढ़ रहा है।",
+      kn: "ಎಚ್ಚರಿಕೆ: H₂S ಮಟ್ಟ ಹೆಚ್ಚಾಗ್ತಿದೆ.",
+      te: "హెచ్చరిక: H₂S స్థాయి పెరుగుతోంది.",
     },
     en: "Warning: hydrogen sulphide is rising.",
     toast: { tone: "warning", text: (c) => `H₂S warning · ${c.name}` },
@@ -83,6 +91,8 @@ const SCRIPT: Beat[] = [
     text: {
       ta: "ஆபத்து! SOS தானாக அனுப்பப்பட்டது.",
       hi: "खतरा! SOS अपने आप भेज दिया गया।",
+      kn: "ಅಪಾಯ! SOS ತಾನಾಗಿಯೇ ಕಳಿಸಲಾಗಿದೆ.",
+      te: "ప్రమాదం! SOS ఆటోమేటిక్‌గా పంపబడింది.",
     },
     en: "Danger! SOS sent automatically.",
     toast: { tone: "danger", text: (c) => `SOS · ${c.name} · automatic` },
@@ -94,6 +104,8 @@ const SCRIPT: Beat[] = [
     text: {
       ta: "உடனே மேலே வாருங்கள். Rescue team வருகிறது.",
       hi: "तुरंत ऊपर आइए। Rescue team आ रही है।",
+      kn: "ತಕ್ಷಣ ಮೇಲೆ ಬನ್ನಿ. Rescue team ಬರ್ತಿದೆ.",
+      te: "వెంటనే పైకి రండి. Rescue team వస్తోంది.",
     },
     en: "Come up now. The rescue team is on the way.",
     toast: { tone: "reply", text: () => "Supervisor replied by voice" },
@@ -103,8 +115,11 @@ const SCRIPT: Beat[] = [
 const CREW: Record<Lang, Crew> = {
   ta: { name: "Murugan K.", at: "MH-14", label: "தமிழ்" },
   hi: { name: "Ramesh Yadav", at: "MH-15", label: "हिन्दी" },
+  kn: { name: "Manjunath S.", at: "MH-21", label: "ಕನ್ನಡ" },
+  te: { name: "Srinivas R.", at: "MH-31", label: "తెలుగు" },
 };
 
+const ORDER: Lang[] = ["ta", "hi", "kn", "te"];
 const TOTAL = SCRIPT.reduce((t, b) => t + b.ms, 0);
 const TONE = {
   info: { dot: "#a1a1aa", text: "text-zinc-200" },
@@ -137,7 +152,8 @@ export default function HeroVoice() {
   }, []);
 
   const loop = Math.floor(clock / TOTAL);
-  const lang: Lang = loop % 2 === 0 ? "ta" : "hi";
+  // One language per loop: Tamil, Hindi, Kannada, Telugu.
+  const lang: Lang = ORDER[loop % ORDER.length];
   const crew = CREW[lang];
   const index = beatAt(clock % TOTAL);
   const beat = SCRIPT[index];

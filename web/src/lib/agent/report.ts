@@ -35,10 +35,10 @@ function requiredMissing(d: ReportDraft): ReportField[] {
 }
 
 const ASK: Record<ReportField, Record<Lang | "en", string>> = {
-  defect: { ta: "என்ன பிரச்சனை? crack, leak, blockage?", hi: "क्या समस्या है? crack, leak या blockage?", en: "What's the problem: a crack, leak or blockage?" },
-  joint: { ta: "எந்த joint அல்லது எந்த இடம்?", hi: "कौन सा joint या कौन सी जगह?", en: "Which joint or spot?" },
-  size: { ta: "எவ்வளவு பெரியது? சுமார் எத்தனை cm?", hi: "कितना बड़ा है? लगभग कितने cm?", en: "How big is it, roughly in cm?" },
-  leak: { ta: "தண்ணீர் leak ஆகுதா?", hi: "क्या पानी leak हो रहा है?", en: "Is water leaking?" },
+  defect: { ta: "என்ன பிரச்சனை? crack, leak, blockage?", hi: "क्या समस्या है? crack, leak या blockage?", kn: "ಏನು ಸಮಸ್ಯೆ? crack, leak, blockage?", te: "ఏం సమస్య? crack, leak, blockage?", en: "What's the problem: a crack, leak or blockage?" },
+  joint: { ta: "எந்த joint அல்லது எந்த இடம்?", hi: "कौन सा joint या कौन सी जगह?", kn: "ಯಾವ joint ಅಥವಾ ಯಾವ ಜಾಗ?", te: "ఏ joint లేదా ఏ చోటు?", en: "Which joint or spot?" },
+  size: { ta: "எவ்வளவு பெரியது? சுமார் எத்தனை cm?", hi: "कितना बड़ा है? लगभग कितने cm?", kn: "ಎಷ್ಟು ದೊಡ್ಡದು? ಸುಮಾರು ಎಷ್ಟು cm?", te: "ఎంత పెద్దది? సుమారు ఎన్ని cm?", en: "How big is it, roughly in cm?" },
+  leak: { ta: "தண்ணீர் leak ஆகுதா?", hi: "क्या पानी leak हो रहा है?", kn: "ನೀರು leak ಆಗ್ತಿದೆಯಾ?", te: "నీరు leak అవుతోందా?", en: "Is water leaking?" },
 };
 
 export function askFor(field: ReportField) {
@@ -48,33 +48,34 @@ export function askFor(field: ReportField) {
 // Spoken values come back in whatever form the model heard them. Reports store plain English values:
 // joint "2", size "10 cm", defect "crack".
 const NUMBER_WORDS: [RegExp, number][] = [
-  [/இருபது|बीस|twenty/i, 20],
-  [/பதினைந்து|பதினஞ்சு|पंद्रह|fifteen/i, 15],
-  [/பத்து|दस|\bten\b/i, 10],
-  [/ஒன்பது|नौ|\bnine\b/i, 9],
-  [/எட்டு|आठ|\beight\b/i, 8],
-  [/ஏழு|सात|seven/i, 7],
-  [/ஆறு|छह|छः|\bsix\b/i, 6],
-  [/ஐந்து|அஞ்சு|पाँच|पांच|\bfive\b/i, 5],
-  [/நான்கு|நாலு|चार|\bfour\b/i, 4],
-  [/மூன்று|மூணு|तीन|three/i, 3],
-  [/இரண்டு|ரெண்டு|दो|\btwo\b/i, 2],
-  [/ஒன்று|ஒண்ணு|ஒரு|एक|\bone\b/i, 1],
+  // Checked in order, so "fifteen" words come before "ten" words they contain (Telugu పదిహేను contains పది).
+  [/இருபது|बीस|ಇಪ್ಪತ್ತು|ఇరవై|twenty/i, 20],
+  [/பதினைந்து|பதினஞ்சு|पंद्रह|ಹದಿನೈದು|పదిహేను|fifteen/i, 15],
+  [/பத்து|दस|ಹತ್ತು|పది|\bten\b/i, 10],
+  [/ஒன்பது|नौ|ಒಂಬತ್ತು|తొమ్మిది|\bnine\b/i, 9],
+  [/எட்டு|आठ|ಎಂಟು|ఎనిమిది|\beight\b/i, 8],
+  [/ஏழு|सात|ಏಳು|ఏడు|seven/i, 7],
+  [/ஆறு|छह|छः|ಆರು|ఆరు|\bsix\b/i, 6],
+  [/ஐந்து|அஞ்சு|पाँच|पांच|ಐದು|ఐదు|\bfive\b/i, 5],
+  [/நான்கு|நாலு|चार|ನಾಲ್ಕು|నాలుగు|\bfour\b/i, 4],
+  [/மூன்று|மூணு|तीन|ಮೂರು|మూడు|three/i, 3],
+  [/இரண்டு|ரெண்டு|दो|ಎರಡು|రెండు|\btwo\b/i, 2],
+  [/ஒன்று|ஒண்ணு|ஒரு|एक|ಒಂದು|ఒకటి|\bone\b/i, 1],
 ];
 const UNITS: [RegExp, string][] = [
-  [/mm|millimet|மில்லி|मिलीमीटर/i, "mm"],
-  [/cm|centimet|சென்டி|செ\.?மீ|सेंटीमीटर|सेमी/i, "cm"],
-  [/inch|இன்ச்|इंच/i, "inch"],
-  [/\bm\b|met(er|re)|மீட்டர்|मीटर/i, "m"],
+  [/mm|millimet|மில்லி|मिलीमीटर|ಮಿಲಿಮೀಟರ್|మిల్లీమీటర్/i, "mm"],
+  [/cm|centimet|சென்டி|செ\.?மீ|सेंटीमीटर|सेमी|ಸೆಂಟಿಮೀಟರ್|ಸೆಂ\.?ಮೀ|సెంటీమీటర్|సెం\.?మీ/i, "cm"],
+  [/inch|இன்ச்|इंच|ಇಂಚು|అంగుళ|ఇంచ్/i, "inch"],
+  [/\bm\b|met(er|re)|மீட்டர்|मीटर|ಮೀಟರ್|మీటర్/i, "m"],
 ];
 const DEFECTS: [RegExp, string][] = [
-  [/root|வேர்|जड़/i, "root intrusion"],
-  [/collapse|இடிந்|சரிந்|ढह|धँस/i, "collapse"],
-  [/block|choke|அடைப்பு|அடைச்சிருக்கு|ப்ளாக்|ब्लॉक|रुकावट|जाम/i, "blockage"],
-  [/crack|விரிசல்|கிராக்|क्रैक|दरार/i, "crack"],
-  [/break|broken|உடைப்பு|உடைஞ்|உடைந்|टूट/i, "break"],
-  [/leak|seep|கசிவு|லீக்|रिसाव|लीक/i, "leak"],
-  [/corro|rust|அரிப்பு|துரு|जंग/i, "corrosion"],
+  [/root|வேர்|जड़|ಬೇರು|వేర్లు|వేరు/i, "root intrusion"],
+  [/collapse|இடிந்|சரிந்|ढह|धँस|ಕುಸಿ|కూలి/i, "collapse"],
+  [/block|choke|அடைப்பு|அடைச்சிருக்கு|ப்ளாக்|ब्लॉक|रुकावट|जाम|ಅಡಚಣೆ|ಬ್ಲಾಕ್|ಕಟ್ಟಿಕೊಂಡ|అడ్డంకి|బ్లాక్|మూసుకుపో/i, "blockage"],
+  [/crack|விரிசல்|கிராக்|क्रैक|दरार|ಬಿರುಕು|ಕ್ರ್ಯಾಕ್|పగులు|పగుళ్లు|క్రాక్/i, "crack"],
+  [/break|broken|உடைப்பு|உடைஞ்|உடைந்|टूट|ಒಡೆ|ಮುರಿ|విరిగ|పగిలి/i, "break"],
+  [/leak|seep|கசிவு|லீக்|रिसाव|लीक|ಸೋರಿಕೆ|ಸೋರು|ಲೀಕ್|లీక్|కారుతో/i, "leak"],
+  [/corro|rust|அரிப்பு|துரு|जंग|ತುಕ್ಕು|తుప్పు/i, "corrosion"],
 ];
 
 function cleanNumber(text: string): number | null {
@@ -118,21 +119,30 @@ export function summary(d: ReportDraft, fallbackLocation: string) {
 
 export function readBack(d: ReportDraft, fallbackLocation: string): Record<Lang | "en", string> {
   const s = summary(d, fallbackLocation);
-  return { ta: `பதிவு செய்தேன்: ${s}.`, hi: `रिपोर्ट सेव की: ${s}.`, en: `Report saved: ${s}.` };
+  return {
+    ta: `பதிவு செய்தேன்: ${s}.`,
+    hi: `रिपोर्ट सेव की: ${s}.`,
+    kn: `ದಾಖಲಿಸಿದ್ದೀನಿ: ${s}.`,
+    te: `రిపోర్ట్ సేవ్ చేశాను: ${s}.`,
+    en: `Report saved: ${s}.`,
+  };
 }
 
 export const NOT_IN_SOP: Record<Lang | "en", string> = {
   ta: "இது safety document-ல இல்லை. உங்கள் supervisor-இடம் கேளுங்கள். உங்கள் கேள்வியை அனுப்பினேன்.",
   hi: "यह safety document में नहीं है। अपने supervisor से पूछिए। मैंने आपका सवाल भेज दिया है।",
+  kn: "ಇದು safety document-ನಲ್ಲಿ ಇಲ್ಲ. ನಿಮ್ಮ supervisor-ಅನ್ನು ಕೇಳಿ. ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಕಳಿಸಿದ್ದೀನಿ.",
+  te: "ఇది safety document‌లో లేదు. మీ supervisor‌ని అడగండి. మీ ప్రశ్నను పంపాను.",
   en: "That isn't covered in the safety document. Please ask your supervisor; I've sent them your question.",
 };
 
 // Answers to a follow-up question, read on the helmet without the AI: the helmet knows which field it asked for,
 // so a short answer ("பத்து சென்டிமீட்டர்", "இல்ல", "हाँ", "joint 3") can be taken directly. Returns null if unclear.
-const NO = /\b(no|not|nope|none)\b|இல்ல|இல்லை|கசியல|नहीं|नही|ना\b/i;
-const YES = /\b(yes|yeah|leaking|leak)\b|ஆமா|ஆம்|ஆகுது|கசியுது|हाँ|हां|रिस रहा|लीक/i;
+const NO = /\b(no|not|nope|none)\b|இல்ல|இல்லை|கசியல|नहीं|नही|ना\b|ಇಲ್ಲ|ಇಲ್ಲಾ|లేదు|కాదు/i;
+const YES = /\b(yes|yeah|leaking|leak)\b|ஆமா|ஆம்|ஆகுது|கசியுது|हाँ|हां|रिस रहा|लीक|ಹೌದು|ಸೋರುತ್ತ|ಆಗ್ತಿದೆ|అవును|కారుతో|అవుతోంది/i;
 
-const DONT_KNOW = /don'?t know|not sure|no idea|can'?t (see|tell)|தெரியல|தெரியாது|சொல்ல முடியல|पता नहीं|मालूम नहीं|नहीं पता/i;
+const DONT_KNOW =
+  /don'?t know|not sure|no idea|can'?t (see|tell)|தெரியல|தெரியாது|சொல்ல முடியல|पता नहीं|मालूम नहीं|नहीं पता|ಗೊತ್ತಿಲ್ಲ|ಗೊತ್ತಾಗ್ತಿಲ್ಲ|తెలియదు|తెలీదు/i;
 
 // "skip" when the worker says they don't know: stop asking for that field.
 export function answerFor(field: ReportField, text: string, english: string): Partial<ReportDraft> | "skip" | null {
@@ -170,13 +180,15 @@ export function isDifferentDefect(pending: ReportDraft, heard: ReportDraft) {
 export const NOT_LINKED: Record<Lang | "en", string> = {
   ta: "இந்த helmet எந்த worker-க்கும் assign ஆகவில்லை. Report அனுப்ப முடியவில்லை. Supervisor-இடம் சொல்லுங்கள்.",
   hi: "यह helmet किसी worker को assign नहीं है। Report नहीं भेजी जा सकी। Supervisor को बताइए।",
+  kn: "ಈ helmet ಯಾವ worker-ಗೂ assign ಆಗಿಲ್ಲ. Report ಕಳಿಸಲು ಆಗಲಿಲ್ಲ. Supervisor-ಗೆ ಹೇಳಿ.",
+  te: "ఈ helmet ఏ worker‌కీ assign కాలేదు. Report పంపలేకపోయాను. Supervisor‌కి చెప్పండి.",
   en: "This helmet isn't assigned to a worker, so the report couldn't be sent. Tell your supervisor.",
 };
 
 // The model sometimes fills fields the worker never mentioned (it may guess "not leaking", or repeat the report in
 // progress). Keep only fields this utterance actually supports; the report in progress is merged in separately.
-const LEAK_WORDS = /leak|seep|water|dry|drip|கசி|லீக்|தண்ணி|தண்ணீர்|ஒழுகு|रिस|लीक|पानी|सूखा|टपक/i;
-const JOINT_WORDS = /joint|ஜாயிண்ட்|ஜாயின்ட்|ஜாய்ண்ட்|जॉइंट|जोड़|ज्वाइंट/i;
+const LEAK_WORDS = /leak|seep|water|dry|drip|கசி|லீக்|தண்ணி|தண்ணீர்|ஒழுகு|रिस|लीक|पानी|सूखा|टपक|ಸೋರ|ಲೀಕ್|ನೀರು|లీక్|కారు|నీరు|నీళ్ళు/i;
+const JOINT_WORDS = /joint|ஜாயிண்ட்|ஜாயின்ட்|ஜாய்ண்ட்|जॉइंट|जोड़|ज्वाइंट|ಜಾಯಿಂಟ್|ಜಾಯಿಂಟ|జాయింట్/i;
 const LOCATION_ID = /\b[A-Za-z]{2,4}[-\s]?\d{1,4}\b/;
 
 export function groundDraft(heard: ReportDraft, text: string, english: string, asked: ReportField | null): ReportDraft {
