@@ -9,7 +9,7 @@
     "lint": "eslint",
     "postinstall": "node scripts/copy-map-worker.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
