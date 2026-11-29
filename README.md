@@ -21,7 +21,7 @@ Open <http://localhost:4480>. No keys or `.env` file are needed.
 1. **Site Control:** <http://localhost:4480/supervisor>. If the site is empty, press **Load sample site**.
 2. **Helmet simulator:** <http://localhost:4480/helmet> in a second window, side by side.
 3. On the helmet, press **Aa** and type `my partner is not responding`. The helmet answers from safety procedure section 6 and Site Control gets an urgent alert.
-4. Drag **H₂S** above 15 ppm. The helmet warns, sends SOS automatically, and Site Control turns red within a couple of seconds.
+4. Drag **H₂S** above 15 ppm (the demo’s example threshold; on site, limits come from the operator’s certified detector). The helmet warns, sends SOS automatically, and Site Control turns red within a couple of seconds.
 5. Switch **Network: online** off and try again. Warnings, check-ins, SOS and safety answers keep working on the helmet; events sync when it comes back.
 6. **How the real helmet works:** <http://localhost:4480/hardware>.
 
@@ -202,7 +202,7 @@ The Sarvam key stays on the server. The browser talks to Supabase directly with 
 
 Safety decisions (warnings, SOS, check-ins, SOS and "okay" words) are plain rules on the helmet and never wait for AI or a network. This runs for real: start Docker without a Sarvam key, and the helmet uses its on-device path automatically.
 
-**Cost per worker, at Sarvam's list prices:** about ₹0.49 per minute of speech transcribed, ₹3 per 1,000 characters spoken, and about 2–3 paise per agent turn. The same in every language.
+**Cost per worker, at Sarvam's list prices:** ₹30 per hour of speech transcribed (₹0.50 a minute; each utterance is transcribed twice, in the worker’s language and in English), ₹30 per 10,000 characters spoken (Bulbul v3), and an estimated 2–3 paise per agent turn. The same in every language.
 
 ## Tech stack
 

@@ -89,10 +89,14 @@ export default function LanguageCycle() {
                 className={`h-1.5 w-1.5 rounded-full ${x.live ? "bg-emerald-400" : "bg-zinc-600"}`}
               />
               {x.name}
+              {!x.live && <span className="text-zinc-600">· coming next</span>}
             </button>
           </li>
         ))}
       </ul>
+      <p className="mt-4 text-sm text-zinc-500">
+        Spoken by the helmet today: Tamil, Hindi, Kannada and Telugu. Malayalam is next.
+      </p>
     </div>
   );
 }
