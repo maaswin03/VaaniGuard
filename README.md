@@ -290,6 +290,8 @@ terraform output app_url                       # e.g. https://vaaniguard-xxxxx.a
 
 **2. Connect GitHub** (repository → Settings → Secrets and variables → Actions)
 
+The four values marked *Variable* also work as secrets, at repository level or on the `production` environment.
+
 | Kind | Name | Value |
 | --- | --- | --- |
 | Secret | `AZURE_WEBAPP_PUBLISH_PROFILE` | output of `az webapp deployment list-publishing-profiles -g rg-vaaniguard -n $(terraform output -raw app_name) --xml` |
