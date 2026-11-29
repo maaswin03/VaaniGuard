@@ -288,17 +288,13 @@ terraform apply
 terraform output app_url                       # e.g. https://vaaniguard-xxxxx.azurewebsites.net
 ```
 
-**2. Connect GitHub** (repository → Settings → Secrets and variables → Actions)
+**2. Connect GitHub:** add one repository secret (Settings → Secrets and variables → Actions):
 
-The four values marked *Variable* also work as secrets, at repository level or on the `production` environment.
+| Secret | Value |
+| --- | --- |
+| `AZURE_WEBAPP_PUBLISH_PROFILE` | output of `az webapp deployment list-publishing-profiles -g rg-vaaniguard -n $(terraform output -raw app_name) --xml` |
 
-| Kind | Name | Value |
-| --- | --- | --- |
-| Secret | `AZURE_WEBAPP_PUBLISH_PROFILE` | output of `az webapp deployment list-publishing-profiles -g rg-vaaniguard -n $(terraform output -raw app_name) --xml` |
-| Variable | `AZURE_WEBAPP_NAME` | `terraform output -raw app_name` |
-| Variable | `NEXT_PUBLIC_SITE_URL` | `terraform output -raw app_url` |
-| Variable | `NEXT_PUBLIC_SUPABASE_URL` | as in `docker-compose.yml` |
-| Variable | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | as in `docker-compose.yml` |
+The app name, site address and Supabase settings have defaults in the workflow; a variable or secret named `AZURE_WEBAPP_NAME`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` overrides them, for example for a new App Service name.
 
 **3. Deploy:** push to `main`, or run **Actions → Deploy to Azure App Service → Run workflow**. The last step checks `/api/health` on the live site. `terraform destroy` removes everything.
 

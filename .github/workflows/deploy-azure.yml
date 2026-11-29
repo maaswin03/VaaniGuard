@@ -1,7 +1,8 @@
 name: Deploy to Azure App Service
 
 # Builds the Next.js app on GitHub and deploys it to the App Service created by infra/.
-# Settings can be repository or "production" environment variables, or secrets with the same names.
+# Only the AZURE_WEBAPP_PUBLISH_PROFILE secret is required. The other values have public defaults below
+# (the same Supabase URL and publishable key as docker-compose.yml) and can be overridden by a variable or secret.
 on:
   push:
     branches: [main]
@@ -23,10 +24,10 @@ jobs:
       run:
         working-directory: web
     env:
-      APP_NAME: ${{ vars.AZURE_WEBAPP_NAME || secrets.AZURE_WEBAPP_NAME }}
-      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      APP_NAME: ${{ vars.AZURE_WEBAPP_NAME || secrets.AZURE_WEBAPP_NAME || 'vaaniguard-0tec1' }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL || 'https://vaaniguard-0tec1.azurewebsites.net' }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://czxudzzvvenbeutjfdya.supabase.co' }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_6bpJ9a5QP8wdFvEKuD22fA_Rh-QjZUh' }}
     steps:
       - uses: actions/checkout@v4
 
