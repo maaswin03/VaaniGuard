@@ -1159,12 +1159,12 @@ function Header({
           V
         </div>
         <div>
-          <div className="text-sm font-semibold text-zinc-100">
+          <h1 className="text-sm font-semibold text-zinc-100">
             VaaniGuard Saathi{" "}
             <span className="font-normal text-zinc-500">
               · Helmet simulator
             </span>
-          </div>
+          </h1>
           <div className="text-[11px] text-zinc-500">
             Stands in for the helmet hardware. Sends the same events a real
             helmet would.

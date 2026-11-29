@@ -11,6 +11,7 @@ services:
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://czxudzzvvenbeutjfdya.supabase.co}
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-sb_publishable_6bpJ9a5QP8wdFvEKuD22fA_Rh-QjZUh}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:4480}
     image: vaaniguard-web:latest
     ports:
       - "${VAANIGUARD_PORT:-4480}:4480"

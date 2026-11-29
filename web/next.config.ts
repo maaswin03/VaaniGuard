@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   // A self-contained server (.next/standalone) with only the files it needs, for the Docker image.
   output: "standalone",
   poweredByHeader: false,
+  // Always set at build time, so pages that read it can still be prerendered.
+  env: { NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:4480" },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

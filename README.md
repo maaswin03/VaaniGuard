@@ -38,48 +38,7 @@ VaaniGuard moves all of it to speech, in the worker's own language:
 - **Get warned, get rescued.** Gas, vitals, missed check-ins and no movement are checked every second on the helmet itself. SOS goes out automatically, and the supervisor sees who, where and why.
 - **Supervisor replies by voice** in any language; the helmet says it in the worker's language.
 
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Helmet["Helmet (simulator in the browser)"]
-    S[Sensors and rules<br/>every second, on device]
-    M[Mic, speaker,<br/>offline answers]
-    Q[Offline queue]
-  end
-  subgraph Server["Next.js server"]
-    V["/api/voice/*<br/>speech to text, voice, translation"]
-    A["/api/agent<br/>report extraction, SOP answers"]
-  end
-  SV[Sarvam AI]
-  DB[(Supabase<br/>Postgres + Realtime)]
-  SC[Site Control<br/>supervisor console]
-
-  M -- audio --> V --> SV
-  M -- text --> A --> SV
-  S -- readings, alerts, SOS --> Q --> DB
-  DB -- live updates --> SC
-  SC -- replies, SOS for a location --> DB --> Helmet
-```
-
-The Sarvam key stays on the server. The browser talks to Supabase directly with the publishable key; readings travel on a Realtime broadcast channel and are not stored.
-
-## What it depends on, and what happens if it fails
-
-| Service | Used for | If it's down, too costly, or not set up |
-| --- | --- | --- |
-| Sarvam AI `saaras:v4` | Speech to text, code-mixed, 4 languages | The helmet listens on the device instead (in the simulator: the browser's recogniser) |
-| Sarvam AI `bulbul:v3` | The helmet's voice | The device's built-in voice speaks instead |
-| Sarvam AI `sarvam-105b` | Pulling report fields from speech, SOP answers | Built-in safety answers for 7 topics on the helmet; anything else is saved for the supervisor |
-| Sarvam AI `mayura:v1` | Translating the supervisor's spoken reply | Quick replies and typed replies still reach the helmet |
-| Supabase | Site data, live updates | The helmet keeps working on its own and queues reports, alerts and SOS until it's back |
-| Network | Everything above | Warnings, check-ins, automatic SOS and the alarm never depend on it |
-
-Safety decisions (warnings, SOS, check-ins, SOS and "okay" words) are plain rules on the helmet and never wait for AI or a network. This runs for real: start Docker without a Sarvam key, and the helmet uses its on-device path automatically.
-
-**Cost per worker, at Sarvam's list prices:** about ₹0.49 per minute of speech transcribed, ₹3 per 1,000 characters spoken, and about 2–3 paise per agent turn. The same in every language.
-
-## What's in this proof of concept
+## Features
 
 The hackathon prototype has four parts:
 
@@ -204,19 +163,57 @@ The safety document in `web/src/lib/agent/sop.ts` and the offline answers are a 
 - Photo evidence on reports (the camera add-on in the concept).
 - Login. The database is open to anyone with the project's publishable key (fine for sample data in a demo; add authentication and role-based policies before using real worker data).
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Helmet["Helmet (simulator in the browser)"]
+    S[Sensors and rules<br/>every second, on device]
+    M[Mic, speaker,<br/>offline answers]
+    Q[Offline queue]
+  end
+  subgraph Server["Next.js server"]
+    V["/api/voice/*<br/>speech to text, voice, translation"]
+    A["/api/agent<br/>report extraction, SOP answers"]
+  end
+  SV[Sarvam AI]
+  DB[(Supabase<br/>Postgres + Realtime)]
+  SC[Site Control<br/>supervisor console]
+
+  M -- audio --> V --> SV
+  M -- text --> A --> SV
+  S -- readings, alerts, SOS --> Q --> DB
+  DB -- live updates --> SC
+  SC -- replies, SOS for a location --> DB --> Helmet
+```
+
+The Sarvam key stays on the server. The browser talks to Supabase directly with the publishable key; readings travel on a Realtime broadcast channel and are not stored.
+
+## What it depends on, and what happens if it fails
+
+| Service | Used for | If it's down, too costly, or not set up |
+| --- | --- | --- |
+| Sarvam AI `saaras:v4` | Speech to text, code-mixed, 4 languages | The helmet listens on the device instead (in the simulator: the browser's recogniser) |
+| Sarvam AI `bulbul:v3` | The helmet's voice | The device's built-in voice speaks instead |
+| Sarvam AI `sarvam-105b` | Pulling report fields from speech, SOP answers | Built-in safety answers for 7 topics on the helmet; anything else is saved for the supervisor |
+| Sarvam AI `mayura:v1` | Translating the supervisor's spoken reply | Quick replies and typed replies still reach the helmet |
+| Supabase | Site data, live updates | The helmet keeps working on its own and queues reports, alerts and SOS until it's back |
+| Network | Everything above | Warnings, check-ins, automatic SOS and the alarm never depend on it |
+
+Safety decisions (warnings, SOS, check-ins, SOS and "okay" words) are plain rules on the helmet and never wait for AI or a network. This runs for real: start Docker without a Sarvam key, and the helmet uses its on-device path automatically.
+
+**Cost per worker, at Sarvam's list prices:** about ₹0.49 per minute of speech transcribed, ₹3 per 1,000 characters spoken, and about 2–3 paise per agent turn. The same in every language.
+
 ## Tech stack
 
-**In use now**
-
-- [Next.js 16](https://nextjs.org) (App Router) with React 19 and TypeScript
-- [Three.js](https://threejs.org) via [React Three Fiber](https://r3f.docs.pmnd.rs) and drei for the 3D helmet
-- Tailwind CSS 4
-- [Sarvam AI](https://www.sarvam.ai): speech-to-text (`saaras:v4`, code-mixed), text-to-speech (`bulbul:v3`) and the agent's language model (`sarvam-105b-conversations`) in Tamil, Hindi, Kannada and Telugu
+- [Next.js 16](https://nextjs.org) (App Router) with React 19 and TypeScript, Tailwind CSS 4
+- [Sarvam AI](https://www.sarvam.ai): speech to text (`saaras:v4`, code-mixed), text to speech (`bulbul:v3`), translation (`mayura:v1`) and the agent's language model (`sarvam-105b-conversations`), in Tamil, Hindi, Kannada and Telugu
 - [Supabase](https://supabase.com): Postgres for site data, Realtime for live updates and helmet readings
 - [MapLibre GL JS](https://maplibre.org) with [OpenFreeMap](https://openfreemap.org) dark tiles and Esri satellite imagery (no API keys)
-- Noto Sans Tamil, Devanagari, Kannada, Telugu and Malayalam fonts
-
-- [qrcode](https://github.com/soldair/node-qrcode) for the helmet tag, [jsQR](https://github.com/cozmo/jsQR) for scanning it, and Web NFC where the browser supports it
+- [Three.js](https://threejs.org) via [React Three Fiber](https://r3f.docs.pmnd.rs) and drei for the 3D helmet
+- [qrcode](https://github.com/soldair/node-qrcode) and [jsQR](https://github.com/cozmo/jsQR) for the helmet tag, and Web NFC where the browser supports it
+- Noto Sans Tamil, Devanagari, Kannada and Telugu fonts
+- Vitest and GitHub Actions for tests and CI; Docker and Terraform (Azure Container Apps) for running it
 
 ## Run with Docker (one command)
 
@@ -249,35 +246,7 @@ How the container is hardened:
 
 The microphone works on `localhost`. If you open the app from another machine, browsers allow the mic only over HTTPS.
 
-## Deploy to Azure
-
-`infra/` holds Terraform for Azure Container Apps: a private registry, the app on HTTPS, and the Sarvam key kept as an encrypted app secret.
-
-```bash
-cd infra
-cp terraform.tfvars.example terraform.tfvars   # set subscription_id
-export TF_VAR_sarvam_api_key="..."             # optional, turns on voice
-terraform init
-
-# 1. Registry first, so there is somewhere to push the image
-terraform apply -target=azurerm_container_registry.this
-ACR=$(terraform output -raw registry_name)
-az acr login --name "$ACR"
-
-# 2. Build and push (Supabase values as in docker-compose.yml)
-docker buildx build --platform linux/amd64 \
-  --build-arg NEXT_PUBLIC_SUPABASE_URL=... \
-  --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=... \
-  -t "$ACR.azurecr.io/vaaniguard-web:v1" --push ../web
-
-# 3. Everything else
-terraform apply
-terraform output app_url
-```
-
-For a new version, push a new tag and run `terraform apply -var image_tag=v2`. `terraform destroy` removes it all.
-
-## Getting started (development)
+## Local development
 
 You need Node.js 20 or newer and a Supabase project.
 
@@ -302,6 +271,37 @@ npm run build   # production build
 npm run lint    # lint
 ```
 
+To add another language, add it to `Lang` in `sensors.ts`, add the sensor names there, and add each phrase in `i18n.ts`.
+
+## Deploy to Azure
+
+`infra/` holds Terraform for Azure Container Apps: a private registry, the app on HTTPS, and the Sarvam key kept as an encrypted app secret.
+
+```bash
+cd infra
+cp terraform.tfvars.example terraform.tfvars   # set subscription_id
+export TF_VAR_sarvam_api_key="..."             # optional, turns on voice
+terraform init
+
+# 1. Registry first, so there is somewhere to push the image
+terraform apply -target=azurerm_container_registry.this
+ACR=$(terraform output -raw registry_name)
+az acr login --name "$ACR"
+
+# 2. Build and push (Supabase values as in docker-compose.yml)
+docker buildx build --platform linux/amd64 \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL=... \
+  --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=... \
+  --build-arg NEXT_PUBLIC_SITE_URL=https://your-app-address \
+  -t "$ACR.azurecr.io/vaaniguard-web:v1" --push ../web
+
+# 3. Everything else
+terraform apply
+terraform output app_url
+```
+
+For a new version, push a new tag and run `terraform apply -var image_tag=v2`. `terraform destroy` removes it all.
+
 ## Tests and CI
 
 ```bash
@@ -312,53 +312,6 @@ npm run typecheck
 ```
 
 The tests cover the safety-critical logic that runs on the helmet: the automatic SOS rules, sensor thresholds (including a site's own limits), SOS and "okay" words in all four languages, the built-in offline answers, and how voice reports are completed and checked against what the worker actually said. GitHub Actions runs lint, type-check, tests and a production build on every push, then starts the Docker image with no keys and checks that every main page answers.
-
-## Project structure
-
-```
-docker-compose.yml               One-command start (port 4480)
-.github/workflows/ci.yml         Lint, type-check, tests, build, Docker smoke test
-infra/                           Terraform for Azure Container Apps
-idea.md                          Full product concept
-web/                             Next.js app
-  Dockerfile                     Multi-stage, distroless, non-root image
-  src/app/page.tsx               Landing page
-  src/app/hardware/page.tsx      How the real helmet works: parts, layers, no-network behaviour
-  src/app/helmet/page.tsx        Helmet simulator route
-  src/app/supervisor/            Site Control pages (overview, map, SOS, alerts, reports,
-                                 workers, workers/[id], helmets, locations, settings, demo)
-  src/app/api/voice/             Speech to text, text to speech and supervisor voice reply (server)
-  src/app/api/agent/route.ts     AI agent: classify, extract reports, answer from the SOP
-  src/app/api/health/route.ts    What the server has connected
-  src/components/helmet/
-    HelmetSimulator.tsx          Simulator layout, state and controls
-    Helmet3D.tsx                 3D helmet model and animations
-    HelmetIntro.tsx              First-visit introduction
-  src/components/hardware/       Interactive helmet parts diagram
-  src/components/home/           Landing page pieces (voice orb, language cycle)
-  src/components/control/
-    Shell.tsx                    Navigation, top bar, SOS banner
-    dialogs.tsx                  Add and edit dialogs, close incident
-    TagScanner.tsx               QR (camera), NFC and typed helmet tag reader
-    map/                         MapLibre map, shaft and long section views
-    views/                       One file per Site Control page
-  src/lib/
-    rules.ts                     Automatic SOS rules
-    sensors.ts                   Sensors, thresholds and levels
-    voice.ts                     Recorder with silence guard, on-device recogniser, helmet voice, SOS and okay words
-    i18n.ts                      Helmet phrases in Tamil, Hindi, Kannada and Telugu
-    checkin.ts                   Check-in intervals
-    agent/sop.ts                 Sample safety procedure (replace with the site's own)
-    agent/report.ts              Report merging, follow-up questions, grounding, read-back
-    agent/offline.ts             Built-in safety answers for no network
-    control/                     Site Control data model, database rows, state and live updates
-    helmetLink.ts                Connects the helmet to Site Control, with the offline queue
-    server/sarvam.ts             Sarvam client (server only)
-    __tests__/                   Unit tests
-  supabase/schema.sql            Database schema
-```
-
-To add another language, add it to `Lang` in `sensors.ts`, add the sensor names there, and add each phrase in `i18n.ts`.
 
 ## Safety note
 

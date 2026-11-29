@@ -4,9 +4,10 @@ import PartExplorer from "@/components/hardware/PartExplorer";
 import Reveal from "@/components/home/Reveal";
 
 export const metadata: Metadata = {
-  title: "How the helmet works · VaaniGuard Saathi",
+  title: "How the helmet works",
   description:
     "The planned VaaniGuard helmet: its parts, how it talks to the surface, and what keeps working with no network.",
+  alternates: { canonical: "/hardware" },
 };
 
 const YELLOW = "#f2b705";

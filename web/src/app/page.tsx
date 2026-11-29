@@ -5,12 +5,30 @@ import LanguageCycle from "@/components/home/LanguageCycle";
 import Reveal from "@/components/home/Reveal";
 import DepthStatement from "@/components/home/DepthStatement";
 import VoiceOrb from "@/components/home/VoiceOrb";
+import { SITE } from "@/lib/site";
 
 const YELLOW = "#f2b705";
+
+// Structured data, so search engines know what this is.
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: SITE.name,
+  description: SITE.description,
+  url: SITE.url,
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  inLanguage: ["en", "ta", "hi", "kn", "te"],
+  offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+};
 
 export default function Home() {
   return (
     <main className="vg-grain relative min-h-dvh overflow-x-clip bg-[#050608] text-zinc-400">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
+      />
       {/* Floating glass navigation */}
       <header className="sticky top-4 z-40 mx-4 mt-4 flex max-w-5xl items-center justify-between rounded-full border border-white/10 bg-black/40 py-2 pl-3 pr-2 shadow-[0_10px_40px_-15px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:mx-auto">
         <Link href="/" className="flex items-center gap-2.5">

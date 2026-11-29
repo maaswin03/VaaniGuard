@@ -31,8 +31,11 @@ ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production
 # Supabase project URL and its publishable key, which are public by design. Never put a secret here.
 ARG NEXT_PUBLIC_SUPABASE_URL=""
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=""
+# Public address of the site, for link previews, the sitemap and canonical links.
+ARG NEXT_PUBLIC_SITE_URL=""
 ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL} \
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY} \
+    NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/public ./public
 COPY . .
