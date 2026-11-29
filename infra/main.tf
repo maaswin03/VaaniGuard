@@ -1,4 +1,4 @@
-# Registry names must be unique across all of Azure, so this one gets a short random suffix.
+# Web app names must be unique across all of Azure, so the app gets a short random suffix.
 resource "random_string" "suffix" {
   length  = 5
   upper   = false
@@ -6,8 +6,7 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  voice = nonsensitive(var.sarvam_api_key != "")
-  tags  = { project = "vaaniguard", managed_by = "terraform" }
+  tags = { project = "vaaniguard", managed_by = "terraform" }
 }
 
 # One folder for every resource, so the whole deployment can be seen, costed and deleted together.
@@ -17,110 +16,48 @@ resource "azurerm_resource_group" "this" {
   tags     = local.tags
 }
 
-# Private registry that stores the app's Docker image. Admin password off; the app pulls with its identity.
-resource "azurerm_container_registry" "this" {
-  name                = "acrvaaniguard${random_string.suffix.result}"
+# The Linux machine the app runs on. B1 is the smallest size that stays on all the time (no cold starts).
+resource "azurerm_service_plan" "this" {
+  name                = "asp-vaaniguard"
   resource_group_name = azurerm_resource_group.this.name
-  location            = azurerm_resource_group.this.location
-  sku                 = "Basic"
-  admin_enabled       = false
+  location            = var.app_location
+  os_type             = "Linux"
+  sku_name            = var.app_sku
   tags                = local.tags
 }
 
-# The app's own Azure identity, so it can pull its image without any stored password.
-resource "azurerm_user_assigned_identity" "app" {
-  name                = "id-vaaniguard"
+# The app: Node.js, deployed from GitHub Actions (.github/workflows/deploy-azure.yml), HTTPS only.
+resource "azurerm_linux_web_app" "web" {
+  name                = "vaaniguard-${random_string.suffix.result}"
   resource_group_name = azurerm_resource_group.this.name
-  location            = azurerm_resource_group.this.location
+  location            = var.app_location
+  service_plan_id     = azurerm_service_plan.this.id
+  https_only          = true
   tags                = local.tags
-}
 
-# Gives that identity permission to pull (read only) from the registry.
-resource "azurerm_role_assignment" "pull" {
-  scope                = azurerm_container_registry.this.id
-  role_definition_name = "AcrPull"
-  principal_id         = azurerm_user_assigned_identity.app.principal_id
-  principal_type       = "ServicePrincipal"
-}
+  # GitHub Actions deploys with the app's publish profile.
+  webdeploy_publish_basic_authentication_enabled = true
+  ftp_publish_basic_authentication_enabled       = false
 
-# Keeps the app's logs for 30 days, for debugging after the fact. Required by Container Apps.
-resource "azurerm_log_analytics_workspace" "this" {
-  name                = "log-vaaniguard"
-  resource_group_name = azurerm_resource_group.this.name
-  location            = azurerm_resource_group.this.location
-  sku                 = "PerGB2018"
-  retention_in_days   = 30
-  tags                = local.tags
-}
+  site_config {
+    always_on                         = true
+    app_command_line                  = "node server.js"
+    health_check_path                 = "/api/health"
+    health_check_eviction_time_in_min = 2
+    minimum_tls_version               = "1.2"
+    ftps_state                        = "Disabled"
+    http2_enabled                     = true
 
-# The shared space Container Apps run in: networking, the HTTPS endpoint and log shipping.
-resource "azurerm_container_app_environment" "this" {
-  name                       = "cae-vaaniguard"
-  resource_group_name        = azurerm_resource_group.this.name
-  location                   = azurerm_resource_group.this.location
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
-  tags                       = local.tags
-}
-
-# The app itself: runs the Docker image, gives it a public HTTPS address with a free certificate,
-# restarts it if it crashes and adds copies under load.
-resource "azurerm_container_app" "web" {
-  name                         = "vaaniguard"
-  resource_group_name          = azurerm_resource_group.this.name
-  container_app_environment_id = azurerm_container_app_environment.this.id
-  revision_mode                = "Single"
-  tags                         = local.tags
-
-  identity {
-    type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app.id]
-  }
-
-  registry {
-    server   = azurerm_container_registry.this.login_server
-    identity = azurerm_user_assigned_identity.app.id
-  }
-
-  # Stored encrypted by Container Apps; never in the image.
-  dynamic "secret" {
-    for_each = local.voice ? [1] : []
-    content {
-      name  = "sarvam-api-key"
-      value = var.sarvam_api_key
+    application_stack {
+      node_version = "22-lts"
     }
   }
 
-  # Public, HTTPS only.
-  ingress {
-    external_enabled           = true
-    target_port                = 4480
-    allow_insecure_connections = false
-
-    traffic_weight {
-      latest_revision = true
-      percentage      = 100
-    }
+  app_settings = {
+    # The workflow uploads an app that is already built; don't build again on the server.
+    SCM_DO_BUILD_DURING_DEPLOYMENT = "false"
+    HOSTNAME                       = "0.0.0.0"
+    NEXT_TELEMETRY_DISABLED        = "1"
+    SARVAM_API_KEY                 = var.sarvam_api_key
   }
-
-  template {
-    min_replicas = var.min_replicas
-    max_replicas = 3
-
-    container {
-      name   = "web"
-      image  = "${azurerm_container_registry.this.login_server}/vaaniguard-web:${var.image_tag}"
-      cpu    = 0.5
-      memory = "1Gi"
-
-      dynamic "env" {
-        for_each = local.voice ? [1] : []
-        content {
-          name        = "SARVAM_API_KEY"
-          secret_name = "sarvam-api-key"
-        }
-      }
-    }
-  }
-
-  depends_on = [azurerm_role_assignment.pull]
 }

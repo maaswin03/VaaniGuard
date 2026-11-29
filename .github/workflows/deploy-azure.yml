@@ -1,0 +1,68 @@
+name: Deploy to Azure App Service
+
+# Builds the Next.js app on GitHub and deploys it to the App Service created by infra/.
+# Runs only once the repository has the AZURE_WEBAPP_NAME variable and the publish profile secret.
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/deploy-azure.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      # Browser-side settings are compiled into the pages. The Supabase URL and publishable key are public by design.
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+
+      # The standalone server needs the static files and public folder beside it.
+      - name: Package
+        run: |
+          cp -r public .next/standalone/
+          cp -r .next/static .next/standalone/.next/
+          cd .next/standalone && zip -qr ../../app.zip .
+
+      - name: Deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: web/app.zip
+
+      - name: Check the live site
+        run: |
+          for i in $(seq 1 20); do
+            body=$(curl -fsS "${{ vars.NEXT_PUBLIC_SITE_URL }}/api/health" || true)
+            if echo "$body" | grep -q '"status":"ok"'; then echo "$body"; exit 0; fi
+            sleep 15
+          done
+          echo "The site did not answer /api/health in time"; exit 1

@@ -213,7 +213,7 @@ Safety decisions (warnings, SOS, check-ins, SOS and "okay" words) are plain rule
 - [Three.js](https://threejs.org) via [React Three Fiber](https://r3f.docs.pmnd.rs) and drei for the 3D helmet
 - [qrcode](https://github.com/soldair/node-qrcode) and [jsQR](https://github.com/cozmo/jsQR) for the helmet tag, and Web NFC where the browser supports it
 - Noto Sans Tamil, Devanagari, Kannada and Telugu fonts
-- Vitest and GitHub Actions for tests and CI; Docker and Terraform (Azure Container Apps) for running it
+- Vitest and GitHub Actions for tests and CI; Docker for running it locally; Terraform and GitHub Actions for Azure App Service
 
 ## Run with Docker (one command)
 
@@ -275,32 +275,30 @@ To add another language, add it to `Lang` in `sensors.ts`, add the sensor names 
 
 ## Deploy to Azure
 
-`infra/` holds Terraform for Azure Container Apps: a private registry, the app on HTTPS, and the Sarvam key kept as an encrypted app secret.
+`infra/` holds Terraform for **Azure App Service** (Linux, Node.js 22, B1, HTTPS only, health check on `/api/health`). GitHub Actions builds the app and deploys it on every push to `main` ([.github/workflows/deploy-azure.yml](.github/workflows/deploy-azure.yml)); no container registry is needed.
+
+**1. Create the App Service**
 
 ```bash
 cd infra
 cp terraform.tfvars.example terraform.tfvars   # set subscription_id
 export TF_VAR_sarvam_api_key="..."             # optional, turns on voice
 terraform init
-
-# 1. Registry first, so there is somewhere to push the image
-terraform apply -target=azurerm_container_registry.this
-ACR=$(terraform output -raw registry_name)
-az acr login --name "$ACR"
-
-# 2. Build and push (Supabase values as in docker-compose.yml)
-docker buildx build --platform linux/amd64 \
-  --build-arg NEXT_PUBLIC_SUPABASE_URL=... \
-  --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=... \
-  --build-arg NEXT_PUBLIC_SITE_URL=https://your-app-address \
-  -t "$ACR.azurecr.io/vaaniguard-web:v1" --push ../web
-
-# 3. Everything else
 terraform apply
-terraform output app_url
+terraform output app_url                       # e.g. https://vaaniguard-xxxxx.azurewebsites.net
 ```
 
-For a new version, push a new tag and run `terraform apply -var image_tag=v2`. `terraform destroy` removes it all.
+**2. Connect GitHub** (repository → Settings → Secrets and variables → Actions)
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `AZURE_WEBAPP_PUBLISH_PROFILE` | output of `az webapp deployment list-publishing-profiles -g rg-vaaniguard -n $(terraform output -raw app_name) --xml` |
+| Variable | `AZURE_WEBAPP_NAME` | `terraform output -raw app_name` |
+| Variable | `NEXT_PUBLIC_SITE_URL` | `terraform output -raw app_url` |
+| Variable | `NEXT_PUBLIC_SUPABASE_URL` | as in `docker-compose.yml` |
+| Variable | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | as in `docker-compose.yml` |
+
+**3. Deploy:** push to `main`, or run **Actions → Deploy to Azure App Service → Run workflow**. The last step checks `/api/health` on the live site. `terraform destroy` removes everything.
 
 ## Tests and CI
 

@@ -4,15 +4,21 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region. UAE North is the closest to India with Container Apps on this subscription."
+  description = "Region of the resource group (it only holds metadata)."
   type        = string
   default     = "uaenorth"
 }
 
-variable "image_tag" {
-  description = "Tag of the vaaniguard-web image in the registry."
+variable "app_location" {
+  description = "Region of the web app. India South Central is the closest allowed region to most Indian users."
   type        = string
-  default     = "v1"
+  default     = "indiasouthcentral"
+}
+
+variable "app_sku" {
+  description = "App Service plan size. B1 stays on all the time; F1 is free but sleeps and is too small."
+  type        = string
+  default     = "B1"
 }
 
 variable "sarvam_api_key" {
@@ -20,10 +26,4 @@ variable "sarvam_api_key" {
   type        = string
   default     = ""
   sensitive   = true
-}
-
-variable "min_replicas" {
-  description = "1 keeps the app always warm; 0 scales to zero when idle."
-  type        = number
-  default     = 1
 }
